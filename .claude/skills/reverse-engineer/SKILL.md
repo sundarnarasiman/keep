@@ -1,7 +1,7 @@
 ---
 name: reverse-engineer
-description: Reverse engineers this codebase into design documentation with Mermaid diagrams, saved under docs/architecture/. Covers system architecture, high-level design (HLD), low-level design (LLD), ERD and database model, object/domain model, sequence diagrams and class diagrams. Use whenever the user asks to document, diagram, map or explain the design of existing code as a deliverable, e.g. "draw the ERD", "sequence diagram for alert ingestion", "class diagram of the providers", "write the LLD for workflows", or asks to verify or update one of these documents, even if they don't say "reverse engineer".
-argument-hint: "[architecture | hld | erd | object-model | sequence <flow> | class <module> | lld <module> | verify <file>]"
+description: Reverse engineers this codebase into design documentation with Mermaid diagrams, saved under docs/architecture/. Covers business use cases and use case diagrams, system architecture, high-level design (HLD), low-level design (LLD), ERD and database model, object/domain model, sequence diagrams and class diagrams. Use whenever the user asks to document, diagram, map or explain the design of existing code as a deliverable, e.g. "what are the business use cases", "use case diagram", "draw the ERD", "sequence diagram for alert ingestion", "class diagram of the providers", "write the LLD for workflows", or asks to verify or update one of these documents, even if they don't say "reverse engineer".
+argument-hint: "[use-cases | architecture | hld | erd | object-model | sequence <flow> | class <module> | lld <module> | verify <file>]"
 ---
 
 # Reverse engineer
@@ -12,20 +12,35 @@ Request: $ARGUMENTS
 
 ## Choose the deliverable
 
-| Argument | Output file in `docs/architecture/` | Mermaid type |
-|---|---|---|
-| `architecture` | `01-architecture.md` | `flowchart` |
-| `hld` | `02-high-level-design.md` | `flowchart` |
-| `erd` | `03-database-model.md` | `erDiagram` |
-| `object-model` | `04-object-model.md` | `classDiagram` |
-| `sequence <flow>` | `sequence/<flow>.md` | `sequenceDiagram` |
-| `class <module>` | `class/<module>.md` | `classDiagram` |
-| `lld <module>` | `lld/<module>.md` | whichever fit |
-| `verify <file>` | corrects the given file | n/a |
+The documents follow a top-down flow, from why the system exists to how it is built:
+
+**use cases → architecture → high-level design → low-level design**
+
+| Stage | Argument | Output file in `docs/architecture/` | Mermaid type |
+|---|---|---|---|
+| 1. Use cases | `use-cases` | `00-business-use-cases.md` | `flowchart` (see "Use case diagrams") |
+| 2. Architecture | `architecture` | `01-architecture.md` | `flowchart` |
+| 3. High-level design | `hld` | `02-high-level-design.md` | `flowchart` |
+| 4. Low-level design | `erd` | `03-database-model.md` | `erDiagram` |
+| 4. Low-level design | `object-model` | `04-object-model.md` | `classDiagram` |
+| 4. Low-level design | `sequence <flow or UC-ID>` | `sequence/<flow>.md` | `sequenceDiagram` |
+| 4. Low-level design | `class <module>` | `class/<module>.md` | `classDiagram` |
+| 4. Low-level design | `lld <module>` | `lld/<module>.md` | whichever fit |
+| Any time | `verify <file>` | corrects the given file | n/a |
 
 - Do one deliverable per run; depth suffers when several share a context.
 - With no argument, look at what already exists in `docs/architecture/`, recommend the next one in the table's order, and ask before starting. The order matters because later documents build on earlier ones.
-- If `sequence`, `class` or `lld` comes without a target, suggest three or four good candidates from the code and ask.
+- If an earlier stage is missing, say so and continue with what was asked. Don't generate it unprompted.
+- If `sequence`, `class` or `lld` comes without a target, suggest three or four good candidates from the code and ask. If the use case document exists, base the candidates on it.
+
+## Trace every document back to the use cases
+
+Use case IDs (`UC-01`, `UC-02`, ...) are the thread that connects the stages: a reader should be able to follow one from business goal to code.
+
+- If `00-business-use-cases.md` exists, add a "Use cases supported" section to every later document: a table of use case ID and the part of this document that delivers it. List only links you confirmed in the code.
+- IDs are permanent. When updating, give new use cases the next free number, and mark removed ones as "Retired" instead of reusing their number.
+- After writing a later document, update the "Traceability" table in the use case document with a link to it.
+- If you find behaviour no use case covers, list it under "Open questions" so someone can decide whether a use case is missing.
 
 ## Process
 
@@ -34,13 +49,21 @@ Request: $ARGUMENTS
 3. **Look for what is easy to miss:** behaviour switched by environment variables, dynamic loading by name, background threads and queues, swallowed exceptions, and early returns.
 4. **Write the document** using the template below.
 5. **Verify.** Go back to the code and check every box, arrow, field and cardinality. Fix or remove what you can't support.
-6. **Update the index** at `docs/architecture/README.md`: a table of document, one-line summary and date.
+6. **Update the index** at `docs/architecture/README.md`: the document's one-line summary and date, and the status of its stage.
 
 If the output file already exists, read it first and update it, keeping any notes people have added.
 
 Only write inside `docs/architecture/`. If you find a bug on the way, record it under "Open questions" and leave the source alone.
 
 ## What each deliverable contains
+
+**use-cases**: what the system lets people and other systems achieve, written for business readers.
+- *Sources:* start from what can be triggered: UI pages and navigation, API routes, CLI commands, schedulers and message consumers. Use roles and permission scopes to find actors, and end-to-end tests to confirm flows. Product docs help with business wording, but a use case needs support in the code; list documented features you can't find in the code under "Open questions".
+- *Actors:* people by role, plus external systems and time (scheduled work). Keep roles enforced by the code separate from job titles you inferred.
+- *Level:* one use case is one goal an actor would recognise, named as verb and object, such as "Correlate alerts into incidents". Screens, endpoints and single create/edit/delete operations are steps, not use cases. Expect roughly 10 to 20, grouped by business area.
+- *Contents:* an actor table; one use case diagram per business area, plus an overview of actors and areas; a catalogue table (ID, name, primary actor, area, business value); then a specification for each use case, using the template below; and the traceability table.
+- *Business value and priority* are rarely in the code. Mark business value as inferred, and leave priority for a human instead of inventing one.
+- *Keep it readable:* put code references only in the "Evidence" row and "Sources".
 
 **architecture**: deployable units, data stores, external systems and the protocols between them. Sources: compose files, Dockerfiles, entrypoints, app startup. Separate the default setup from optional components.
 
@@ -89,6 +112,70 @@ Only write inside `docs/architecture/`. If you find a bug on the way, record it 
 ````
 
 Add sections where the deliverable needs them.
+
+### Use case specification
+
+Use this for each use case in `00-business-use-cases.md`:
+
+```markdown
+### UC-01: <verb and object>
+
+| | |
+|---|---|
+| **Primary actor** | <who wants this> |
+| **Other actors** | <people or systems involved, or "None"> |
+| **Goal** | <what the actor achieves> |
+| **Business value** | <why it matters> (inferred) |
+| **Trigger** | <what starts it> |
+| **Preconditions** | <what must already be true> |
+| **Outcome** | <what is true afterwards> |
+| **Permissions** | <roles or scopes the code requires> |
+| **Evidence** | `path/to/file.py:123` |
+
+**Main flow**
+1. <actor or system does something, in business language>
+
+**Alternatives and failures**
+- <condition>: <what happens>
+
+**Business rules**
+- <rule the code enforces, including defaults and limits>
+```
+
+### Traceability table
+
+```markdown
+| Use case | Architecture | High-level design | Low-level design |
+|---|---|---|---|
+| UC-01 | [Architecture](01-architecture.md) | Not yet written | Not yet written |
+```
+
+Link a document only where it covers that use case. Use "Not yet written" for missing documents and "Not covered" where a document exists but doesn't address it.
+
+## Use case diagrams
+
+Mermaid has no use case diagram type, so draw one with `flowchart LR` in this style:
+
+```mermaid
+flowchart LR
+    operator(["👤 Operator"])
+    tool(["⚙️ Monitoring tool"])
+
+    subgraph system["System name: business area"]
+        uc01(("UC-01<br/>Receive alerts"))
+        uc02(("UC-02<br/>Investigate an alert"))
+        uc03(("UC-03<br/>Remove duplicates"))
+    end
+
+    tool --- uc01
+    operator --- uc02
+    uc01 -.->|"include"| uc03
+```
+
+- Put actors outside the boundary and use cases inside it: people and roles with 👤, external systems with ⚙️, scheduled triggers with ⏰.
+- Join actors to use cases with plain lines. These show participation, not data flow, so they have no arrowheads.
+- `include` points from a use case to one it always runs. `extend` points from an optional use case to the one it adds to. Use them only when the code shows the relationship, and sparingly.
+- Here a dashed arrow means include or extend, not "inferred" as in other diagrams. Say so in a line under the diagram, and list inferred items under "Inferred".
 
 ## Diagram rules
 
