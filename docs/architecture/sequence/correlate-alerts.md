@@ -151,7 +151,7 @@ sequenceDiagram
 ### Matching
 
 - A rule is one CEL expression. `_extract_subrules` splits it at `) || (`, so each part joined by "or" counts as one condition. An expression joined only by "and" is a single condition.
-- A condition that uses a field the alert doesn't have counts as "no match".
+- A condition that uses a name missing inside a field, such as `labels.x`, counts as "no match". If a main field such as `service` is empty or missing, the check usually fails with an error instead, and the whole rule skips that alert, even if another condition matches. See the [low-level design](../lld/rulesengine.md#reading-a-rule-_check_if_rule_apply).
 - Only the first entry of an alert's `source` list is compared.
 
 ### Grouping

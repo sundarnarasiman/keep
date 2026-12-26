@@ -15,7 +15,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
 | 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-02, UC-09, UC-11 and UC-13 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager` and `rulesengine` written |
-| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager` written |
+| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager` and `rulesengine` written |
 
 ## Documents
 
@@ -33,3 +33,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Classes: workflowmanager](class/workflowmanager.md) | The classes that choose, queue, build and run workflows, and how to add conditions and throttles (UC-13, UC-14) | 2026-12-26 |
 | [Low-level design: workflowmanager](lld/workflowmanager.md) | How to change the workflow code safely: data, algorithms, settings, errors, threads and tests (UC-13, UC-14) | 2026-12-26 |
 | [Classes: rulesengine](class/rulesengine.md) | The classes that group alerts into incidents, and how rules read CEL differently from saved views (UC-09) | 2026-12-26 |
+| [Low-level design: rulesengine](lld/rulesengine.md) | How to change correlation safely: how rules are read, grouping, naming, errors, threads and tests (UC-09) | 2026-12-26 |

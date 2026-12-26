@@ -201,11 +201,11 @@ No calls were found to these:
 
 ## Traceability
 
-**Previous:** [Correlate alerts](../sequence/correlate-alerts.md) · **Next:** Low-level design (not yet written)
+**Previous:** [Correlate alerts](../sequence/correlate-alerts.md) · **Next:** [Low-level design](../lld/rulesengine.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [Checking an alert](../sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), [finding an incident](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident) | [`RulesEngine`, `IncidentBl`](#diagram-1-rulesengine-and-its-callers), [`Rule`, `Incident`](#diagram-2-rules-and-incidents) | Not yet written |
+| [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [Checking an alert](../sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), [finding an incident](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident) | [`RulesEngine`, `IncidentBl`](#diagram-1-rulesengine-and-its-callers), [`Rule`, `Incident`](#diagram-2-rules-and-incidents) | [`rulesengine`](../lld/rulesengine.md) |
 | [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [Incidents by application](../sequence/correlate-alerts.md#diagram-4-incidents-by-application) | [`TopologyProcessor`, `TopologiesService`](#diagram-3-incidents-by-application), in part | Not yet written |
 | [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | Not yet written. The nearest earlier document is the [object model](../04-object-model.md#diagram-7-access-and-saved-views) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | Not yet written |
 
