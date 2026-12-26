@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
-| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-02, UC-09 and UC-13 written |
+| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-02, UC-09, UC-11 and UC-13 written |
 | 4. Low-level design | `/reverse-engineer class`, `lld` | Not yet written |
 
 ## Documents
@@ -28,3 +28,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: receive an alert](sequence/receive-alerts.md) | How an alert is accepted, processed, saved and shown, including failures, pulling and message queues (UC-02) | 2026-12-26 |
 | [Sequence: correlate alerts into incidents](sequence/correlate-alerts.md) | How rules and the topology processor create, show, update and resolve incidents (UC-09) | 2026-12-26 |
 | [Sequence: run workflows automatically](sequence/run-workflows.md) | How alerts, incidents and timers start workflows, and how steps, actions and failures are handled (UC-13) | 2026-12-26 |
+| [Sequence: manage an incident](sequence/manage-incident.md) | What happens when people review, assign, resolve, comment on, merge or split an incident, and use the AI assistant (UC-11) | 2026-12-26 |
