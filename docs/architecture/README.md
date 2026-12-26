@@ -9,8 +9,8 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | Stage | Command | Status |
 |---|---|---|
 | 1. Business use cases | `/reverse-engineer use-cases` | Written, awaiting review |
-| 2. Architecture | `/reverse-engineer architecture` | Written, use case links to be added |
-| 3. High-level design | `/reverse-engineer hld` | Not yet written |
+| 2. Architecture | `/reverse-engineer architecture` | Written, linked to use cases |
+| 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd`, `object-model`, `sequence`, `class`, `lld` | Not yet written |
 
 ## Documents
@@ -18,4 +18,5 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | Document | Summary | Date |
 |---|---|---|
 | [Business use cases](00-business-use-cases.md) | Actors, use case diagrams and 16 use cases in six business areas | 2026-12-26 |
-| [System architecture](01-architecture.md) | Containers, data stores, external systems and how they communicate | 2026-12-25 |
+| [System architecture](01-architecture.md) | Containers, data stores, external systems and how they communicate | 2026-12-26 |
+| [High-level design](02-high-level-design.md) | Modules, how they depend on each other, shared concerns and design trade-offs | 2026-12-26 |
