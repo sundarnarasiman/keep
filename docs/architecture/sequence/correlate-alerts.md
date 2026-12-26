@@ -210,12 +210,12 @@ sequenceDiagram
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md), [rulesengine](../class/rulesengine.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [`Rule`, `Incident`, `LastAlertToIncident`](../04-object-model.md#diagram-4-incidents), [incident states](../04-object-model.md#incident) | All diagrams | Not yet written |
-| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [`TopologyService`, `TopologyApplication`](../04-object-model.md#diagram-6-providers-and-service-topology) | [`TopologyProcessor`](#diagram-4-incidents-by-application), as one step | Not yet written |
+| [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [`Rule`, `Incident`, `LastAlertToIncident`](../04-object-model.md#diagram-4-incidents), [incident states](../04-object-model.md#incident) | All diagrams | [`rulesengine`](../class/rulesengine.md) |
+| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [`TopologyService`, `TopologyApplication`](../04-object-model.md#diagram-6-providers-and-service-topology) | [`TopologyProcessor`](#diagram-4-incidents-by-application), as one step | [`rulesengine`](../class/rulesengine.md), in part |
 | [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`](../04-object-model.md#diagram-5-workflows) | [`WorkflowManager`](#diagram-1-checking-an-alert-against-the-rules), as one step | [`workflowmanager`](../class/workflowmanager.md) |
 
 "As one step" means this document shows where the use case fits in, not how it works inside. Related flow: [receive an alert](receive-alerts.md).

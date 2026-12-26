@@ -1,0 +1,248 @@
+# Classes: rulesengine
+
+> Reverse engineered from commit `e1c34a83` on 2026-12-26.
+
+## Summary
+
+The `keep/rulesengine` module has a single class, `RulesEngine`, with two separate jobs. It compares alerts with correlation rules and groups them into incidents, and it filters alerts for saved views. It keeps no data of its own, so callers create one whenever they need it. The classes around it do the rest: `IncidentBl` closes incidents and announces changes, and `TopologyProcessor` raises incidents for applications without using rules at all. There is no inheritance in this module.
+
+This document shows how the code is organised. For the order in which things happen, see [Correlate alerts](../sequence/correlate-alerts.md).
+
+## Diagram 1: RulesEngine and its callers
+
+```mermaid
+classDiagram
+    class RulesEngine {
+        +string tenant_id
+        +Environment env
+        +run_rules(events, session) list~IncidentDto~
+        +filter_alerts(alerts, cel, alerts_activation) list~AlertDto~
+        +get_alerts_activation(alerts)$ list
+        +sanitize_cel_payload(payload)$ dict
+        +send_workflow_event(tenant_id, session, incident_dto, action)$
+        -_check_if_rule_apply(rule, event) list
+        -_extract_subrules(expression)$ list
+        -_calc_rule_fingerprint(event, rule) list
+        -_get_or_create_incident()
+        -_process_event_for_history_based_rule()
+    }
+    class IncidentBl {
+        +resolve_incident_if_require(incident) Incident
+        +send_workflow_event(incident_dto, action)
+        +update_client_on_incident_change(incident_id)
+    }
+    class SearchEngine {
+        +RulesEngine rule_engine
+        +search_preset_alerts(presets, time_stamp) dict
+    }
+    class MaintenanceWindowsBl {
+        +recover_strategy(logger, session)$
+    }
+    class TopologyProcessor
+    class Rule
+    class Incident
+
+    SearchEngine "1" *-- "1" RulesEngine : filters saved views
+    MaintenanceWindowsBl ..> RulesEngine : checks restored alerts
+    TopologyProcessor ..> RulesEngine : only send_workflow_event
+    RulesEngine ..> IncidentBl : creates when needed
+    RulesEngine ..> Rule : reads
+    RulesEngine ..> Incident : creates and updates
+```
+
+In all diagrams, `$` marks a member that belongs to the class itself instead of one object, `-` marks an internal method, and long parameter lists are left out or shortened.
+
+The main caller isn't a class: the function `process_event` uses both `run_rules` and `filter_alerts`.
+
+## Diagram 2: Rules and incidents
+
+```mermaid
+classDiagram
+    class Rule {
+        +string definition_cel
+        +int timeframe
+        +list grouping_criteria
+        +bool multi_level
+        +int threshold
+        +string create_on
+        +string resolve_on
+        +bool require_approve
+    }
+    class RuleCreateDto {
+        +string celQuery
+        +rule_fields() dict
+    }
+    class ProvisionedRule {
+        +bool adoptExisting
+    }
+    class CreateIncidentOn {
+        <<enumeration>>
+        ANY
+        ALL
+    }
+    class ResolveOn {
+        <<enumeration>>
+        FIRST
+        LAST
+        ALL
+        NEVER
+    }
+    class Incident {
+        +UUID rule_id
+        +string rule_fingerprint
+        +bool is_visible
+        +bool is_candidate
+    }
+
+    RuleCreateDto <|-- ProvisionedRule
+    RuleCreateDto ..> Rule : saved as
+    Rule ..> CreateIncidentOn
+    Rule ..> ResolveOn
+    Rule "0..1" --> "0..*" Incident : creates
+```
+
+`RuleCreateDto` is what the API receives. `ProvisionedRule` is a stricter form for rules loaded from files.
+
+## Diagram 3: Incidents by application
+
+```mermaid
+classDiagram
+    class TopologyProcessor {
+        +bool enabled
+        +int process_interval
+        +dict enabled_tenants
+        +get_instance()$ TopologyProcessor
+        +start()
+        +stop()
+        -_process_tenant(tenant_id)
+        -_create_application_based_incident()
+        -_update_application_based_incident()
+    }
+    class TopologiesService {
+        +get_all_topology_data(tenant_id, session)$ list
+        +get_applications_by_tenant_id(tenant_id, session)$ list
+    }
+    class TenantConfiguration {
+        +get_configuration(tenant_id, config_name)
+    }
+    class TopologyApplicationDtoOut {
+        +UUID id
+        +string name
+        +list services
+    }
+    class RulesEngine
+    class Incident
+
+    TopologyProcessor --> TenantConfiguration : reads settings
+    TopologyProcessor ..> TopologiesService : loads services and applications
+    TopologiesService ..> TopologyApplicationDtoOut : returns
+    TopologyProcessor ..> Incident : creates and updates
+    TopologyProcessor ..> RulesEngine : announces changes
+```
+
+`TopologiesService` has many more methods for editing the service map. Only the two used here are shown.
+
+## Walkthrough
+
+### RulesEngine
+
+- **It is created for each use** and holds only the tenant and a CEL environment. Rules are read from the database on every call to `run_rules`.
+- **`run_rules`** compares rules with alerts. `_run_cel_rules` holds the main loop, and the other internal methods handle one decision each.
+- **`filter_alerts`** answers a different question: which of these alerts match this expression? It doesn't touch rules, incidents or the database.
+- **`send_workflow_event`** has nothing to do with rules. It wraps two calls to `IncidentBl`, and is the only part `TopologyProcessor` uses.
+- Importing the module changes how `celpy` objects are printed, for the whole process, to save time.
+
+### Two ways of reading CEL
+
+The same expression can give different answers in a rule and in a saved view. I ran both methods on the same alerts:
+
+| Expression | Alert | In a rule | In a saved view |
+|---|---|---|---|
+| `severity > "info"` | `critical` | **No match** | Match |
+| `severity >= "high"` | `critical` | **No match** | Match |
+| `severity < "high"` | `critical` | **Match** | No match |
+| `severity == "critical"` | `critical` | Match | Match |
+| `source == "grafana"` | Sources `grafana` and `prometheus` | Match | No match |
+| `source.contains("prometheus")` | Sources `grafana` and `prometheus` | No match | Match |
+
+- **Severity:** `filter_alerts` turns severities into numbers first, using `preprocess_cel_expression`. `_check_if_rule_apply` doesn't, so it compares the words alphabetically, and "critical" comes before "high".
+- **Source:** rules use only the first source. Saved views join all sources with commas.
+
+Workflow triggers treat severity like saved views do. See the [workflowmanager design](../lld/workflowmanager.md#matching-an-alert-insert_events).
+
+### IncidentBl
+
+- It belongs to `keep/api/bl` and also handles [changes made by people](../sequence/manage-incident.md).
+- The two modules depend on each other indirectly: `RulesEngine` uses `IncidentBl`, and `MaintenanceWindowsBl`, also in `keep/api/bl`, uses `RulesEngine`.
+
+### TopologyProcessor
+
+- **One per process,** running in its own thread. Unlike `WorkflowManager`, creating it isn't protected by a lock.
+- It works from alerts already saved, not from new ones, and never reads a `Rule`.
+- The application argument in its methods is labelled `TopologyServiceApplication`, but is really a `TopologyApplicationDtoOut`.
+
+### Where the logic lives
+
+Much of the correlation logic is in functions in `keep/api/core/db.py`, not in these classes:
+
+| Function | Decides |
+|---|---|
+| `get_incident_for_grouping_rule` | Which incident to use, and whether it has expired |
+| `create_incident_for_grouping_rule` | How a new incident is filled in |
+| `add_alerts_to_incident` | Severity, counts and times of the incident |
+| `is_all_alerts_resolved` and similar | Whether an incident can be resolved |
+
+### Unused code
+
+No calls were found to these:
+
+- `TopologyProcessor._get_topology_based_incidents` and `_check_topology_for_incidents`. Its `_topology_cache`, `_cache_lock` and `look_back_window` are set but never used.
+- `create_incident_for_topology` in `keep/api/core/db.py`.
+
+## Traceability
+
+**Previous:** [Correlate alerts](../sequence/correlate-alerts.md) · **Next:** Low-level design (not yet written)
+
+| Use case | Builds on | In this document | Continues in |
+|---|---|---|---|
+| [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [Checking an alert](../sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), [finding an incident](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident) | [`RulesEngine`, `IncidentBl`](#diagram-1-rulesengine-and-its-callers), [`Rule`, `Incident`](#diagram-2-rules-and-incidents) | Not yet written |
+| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [Incidents by application](../sequence/correlate-alerts.md#diagram-4-incidents-by-application) | [`TopologyProcessor`, `TopologiesService`](#diagram-3-incidents-by-application), in part | Not yet written |
+| [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | Not yet written. The nearest earlier document is the [object model](../04-object-model.md#diagram-7-access-and-saved-views) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | Not yet written |
+
+"In part" means only the classes that work with `RulesEngine` are covered.
+
+**Participants not shown as classes:** `process_event` is a function, and the "Database" is a set of functions in `keep/api/core/db.py`. `WorkflowManager` is in the [workflowmanager classes](workflowmanager.md).
+
+## Sources
+
+| Element | Source |
+|---|---|
+| `RulesEngine` | `keep/rulesengine/rulesengine.py:52` |
+| Main loop | `keep/rulesengine/rulesengine.py:73` |
+| Reading CEL in rules | `keep/rulesengine/rulesengine.py:460`, `:468` |
+| Reading CEL in saved views | `keep/rulesengine/rulesengine.py:663`, `:680`, `:701` |
+| Severity as a number | `keep/api/utils/cel_utils.py:6` |
+| Changed printing of CEL objects | `keep/rulesengine/rulesengine.py:36` |
+| `IncidentBl` | `keep/api/bl/incidents_bl.py:58` |
+| `SearchEngine` | `keep/searchengine/searchengine.py:26`, `:207` |
+| `MaintenanceWindowsBl` | `keep/api/bl/maintenance_windows_bl.py:33`, `:266` |
+| Called from alert processing | `keep/api/tasks/process_event_task.py:563`, `:626` |
+| `Rule`, `ResolveOn`, `CreateIncidentOn` | `keep/api/models/db/rule.py:37`, `:12`, `:20` |
+| `RuleCreateDto`, `ProvisionedRule` | `keep/api/models/rule.py:6`, `keep/api/bl/correlation_rules_provisioning.py:66` |
+| `TopologyProcessor` | `keep/topologies/topology_processor.py:29` |
+| `TopologiesService` | `keep/topologies/topologies_service.py:115` |
+| `TenantConfiguration` | `keep/api/core/tenant_configuration.py:10` |
+| Existing tests | `tests/test_rules_engine.py`, `tests/test_topology.py`, `tests/test_rules_api.py`, `tests/test_correlation_rules_provisioning.py`, `tests/test_alert_evaluation.py` |
+
+## Inferred
+
+- **"Unused code"** is based on searching for the names in `keep` and `tests`.
+
+## Open questions
+
+Questions 1 and 2 were tested by running both methods, taken from the source file, with the project's version of `cel-python`. The rest come from reading the code. More questions about this flow are in [Correlate alerts](../sequence/correlate-alerts.md#open-questions).
+
+1. **Should rules compare severity by importance?** (UC-09) A rule such as `severity >= "high"` misses `critical` alerts without any error, as the table above shows. Saved views and workflow triggers handle the same expression correctly. The web app's rule form offers `>`, `<`, `>=` and `<=`, and lists severity as a field (`keep-ui/app/(keep)/rules/CorrelationSidebar/RuleFields.tsx:27`). Its preview of matching alerts uses the alert list search, not `RulesEngine`, so the preview may show alerts that the rule then misses.
+2. **Should extra brackets break a rule?** (UC-09) `((severity == "high") || (severity == "low"))` raised a `CELParseError` in a rule but worked in a saved view, because `_extract_subrules` cuts the text at `) || (`. The error is only logged, so the rule would never match.
+3. **Should `send_workflow_event` move to `IncidentBl`?** `TopologyProcessor` depends on `RulesEngine` only for this method. This is a design choice, not a fault.
+4. **Should correlation logic live in one place?** It is split between `RulesEngine` and `keep/api/core/db.py`, so a change often touches both.
