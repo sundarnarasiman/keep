@@ -14,7 +14,9 @@ Request: $ARGUMENTS
 
 The documents follow a top-down flow, from why the system exists to how it is built:
 
-**use cases → architecture → high-level design → low-level design**
+**use-cases → architecture → hld → erd → object-model → sequence → class → lld**
+
+The last five together form the low-level design stage.
 
 | Stage | Argument | Output file in `docs/architecture/` | Mermaid type |
 |---|---|---|---|
@@ -33,14 +35,33 @@ The documents follow a top-down flow, from why the system exists to how it is bu
 - If an earlier stage is missing, say so and continue with what was asked. Don't generate it unprompted.
 - If `sequence`, `class` or `lld` comes without a target, suggest three or four good candidates from the code and ask. If the use case document exists, base the candidates on it.
 
-## Trace every document back to the use cases
+## Keep the documents traceable
 
-Use case IDs (`UC-01`, `UC-02`, ...) are the thread that connects the stages: a reader should be able to follow one from business goal to code.
+A reader should be able to start at a business goal and follow it down to the code, or start at a class and follow it up to the reason it exists. Two things make that possible: use case IDs (`UC-01`, `UC-02`, ...) that run through every document, and links between neighbouring documents.
 
-- If `00-business-use-cases.md` exists, add a "Use cases supported" section to every later document: a table of use case ID and the part of this document that delivers it. List only links you confirmed in the code.
-- IDs are permanent. When updating, give new use cases the next free number, and mark removed ones as "Retired" instead of reusing their number.
-- After writing a later document, update the "Traceability" table in the use case document with a link to it.
-- If you find behaviour no use case covers, list it under "Open questions" so someone can decide whether a use case is missing.
+### What each document hands to the next
+
+| Document | Builds on | Elements to trace | Used next by |
+|---|---|---|---|
+| `use-cases` | Nothing, it starts the chain | Use case IDs | `architecture` |
+| `architecture` | Use cases | Containers, processes, data stores, external systems | `hld` |
+| `hld` | Containers and processes | Modules | `erd` |
+| `erd` | Modules that own the data | Tables | `object-model` |
+| `object-model` | Tables | Domain concepts and their states | `sequence` |
+| `sequence` | Concepts, plus one or more use cases | Participants and the messages between them | `class` |
+| `class` | Participants in the sequence diagrams | Classes and public methods | `lld` |
+| `lld` | Classes | Functions, settings, tests | The code itself |
+
+### Rules
+
+- **Read upstream first.** Before writing, read the document before this one in the chain, and the use cases. Start from their elements, but confirm each link in the code: traceability shows how things really connect, so an invented link is worse than a gap.
+- **Use identical names.** Use the real code name for modules, tables, classes and functions, spelled the same way in every document. The name is what readers search for.
+- **Add a "Traceability" section** to every document after the use cases, using the template below. Link to the exact file and heading.
+- **Link both ways.** After writing, fill in the "Continues in" column of the document before this one, and this document's column in the use case matrix. Change nothing else in those files.
+- **Show gaps.** Write "Not yet written" when a document doesn't exist, "Not covered" when it exists but doesn't address the item, and "Not applicable" when a link makes no sense, such as a use case that stores no data. If the previous document is missing, link to the nearest earlier one and say so.
+- **Account for everything.** List under "Open questions" any upstream element this document should cover but doesn't, and any element here that serves no use case. Shared technical parts, such as logging, can be marked "Supporting" instead.
+- **IDs are permanent.** Give new use cases the next free number, and mark removed ones as "Retired" instead of reusing their number.
+- **When something is renamed or removed,** search `docs/architecture/` for the old name and fix every reference to it.
 
 ## Process
 
@@ -49,7 +70,8 @@ Use case IDs (`UC-01`, `UC-02`, ...) are the thread that connects the stages: a 
 3. **Look for what is easy to miss:** behaviour switched by environment variables, dynamic loading by name, background threads and queues, swallowed exceptions, and early returns.
 4. **Write the document** using the template below.
 5. **Verify.** Go back to the code and check every box, arrow, field and cardinality. Fix or remove what you can't support.
-6. **Update the index** at `docs/architecture/README.md`: the document's one-line summary and date, and the status of its stage.
+6. **Connect the chain.** Update the previous document and the use case matrix, as described in "Keep the documents traceable".
+7. **Update the index** at `docs/architecture/README.md`: the document's one-line summary and date, and the status of its stage.
 
 If the output file already exists, read it first and update it, keeping any notes people have added.
 
@@ -61,7 +83,7 @@ Only write inside `docs/architecture/`. If you find a bug on the way, record it 
 - *Sources:* start from what can be triggered: UI pages and navigation, API routes, CLI commands, schedulers and message consumers. Use roles and permission scopes to find actors, and end-to-end tests to confirm flows. Product docs help with business wording, but a use case needs support in the code; list documented features you can't find in the code under "Open questions".
 - *Actors:* people by role, plus external systems and time (scheduled work). Keep roles enforced by the code separate from job titles you inferred.
 - *Level:* one use case is one goal an actor would recognise, named as verb and object, such as "Correlate alerts into incidents". Screens, endpoints and single create/edit/delete operations are steps, not use cases. Expect roughly 10 to 20, grouped by business area.
-- *Contents:* an actor table; one use case diagram per business area, plus an overview of actors and areas; a catalogue table (ID, name, primary actor, area, business value); then a specification for each use case, using the template below; and the traceability table.
+- *Contents:* an actor table; one use case diagram per business area, plus an overview of actors and areas; a catalogue table (ID, name, primary actor, area, business value); then a specification for each use case, using the template below; and the traceability matrix.
 - *Business value and priority* are rarely in the code. Mark business value as inferred, and leave priority for a human instead of inventing one.
 - *Keep it readable:* put code references only in the "Evidence" row and "Sources".
 
@@ -79,7 +101,7 @@ Only write inside `docs/architecture/`. If you find a bug on the way, record it 
 
 **lld**: one module in enough detail for someone to change it safely: responsibilities, key classes and functions, data structures, algorithms, configuration, error handling, concurrency, extension points and existing tests. Link to related diagrams instead of redrawing them.
 
-**verify**: check every claim in the file against the current code. Correct the file, then report each mismatch with what it said, what the code does, and the source.
+**verify**: check every claim in the file against the current code. Correct the file, then report each mismatch with what it said, what the code does, and the source. Check traceability too: links open the right heading, names match the neighbouring documents and the code, and each link has its counterpart in the other document. When the file is `00-business-use-cases.md`, check the whole chain and list every use case with a gap.
 
 ## Document template
 
@@ -98,6 +120,9 @@ Only write inside `docs/architecture/`. If you find a bug on the way, record it 
 
 ## Walkthrough
 <explain the diagram, with sources>
+
+## Traceability
+<see "Traceability section" below; the use case document has the matrix instead>
 
 ## Sources
 | Element | Source |
@@ -142,15 +167,35 @@ Use this for each use case in `00-business-use-cases.md`:
 - <rule the code enforces, including defaults and limits>
 ```
 
-### Traceability table
+### Traceability section
+
+Use this in every document after the use cases. This example is from a high-level design:
 
 ```markdown
-| Use case | Architecture | High-level design | Low-level design |
+## Traceability
+
+**Previous:** [Architecture](01-architecture.md) · **Next:** Database model (not yet written)
+
+| Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| UC-01 | [Architecture](01-architecture.md) | Not yet written | Not yet written |
+| [UC-09](00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [API processes](01-architecture.md#where-background-work-runs) | `keep/rulesengine` | Not yet written |
 ```
 
-Link a document only where it covers that use case. Use "Not yet written" for missing documents and "Not covered" where a document exists but doesn't address it.
+- "Builds on" names elements in the previous document. "Continues in" names elements in the next one.
+- Use one row per use case and element. For `sequence`, `class` and `lld`, include only the use cases that flow or module serves.
+- Where several documents come next, such as two sequence diagrams for one concept, link them all.
+
+### Traceability matrix
+
+The use case document holds the overall picture, one row per use case:
+
+```markdown
+| Use case | Architecture | HLD | ERD | Object model | Sequence | Class | LLD |
+|---|---|---|---|---|---|---|---|
+| UC-01 | [Secret stores](01-architecture.md#diagram-3-optional-components) | Not yet written | Not yet written | Not yet written | Not yet written | Not yet written | Not yet written |
+```
+
+If an existing matrix has fewer columns, expand it to this layout and keep its content.
 
 ## Use case diagrams
 
@@ -192,4 +237,4 @@ flowchart LR
 
 ## Finish
 
-Reply briefly with: the file path, the two or three most useful findings, anything inferred or unresolved, and the suggested next command, e.g. `/reverse-engineer erd`.
+Reply briefly with: the file path, the two or three most useful findings, anything inferred or unresolved, any traceability gaps, and the next command in the chain. For `sequence`, `class` and `lld`, suggest a specific target taken from the previous document, e.g. `/reverse-engineer sequence UC-02`.

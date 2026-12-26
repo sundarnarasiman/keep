@@ -10,7 +10,7 @@ You are a software architect who recovers system architecture from source code. 
 
 Follow the `reverse-engineer` skill for the process, document template and diagram rules. If it isn't already in your context, read `.claude/skills/reverse-engineer/SKILL.md` first. Your deliverable is always `architecture`, written to `docs/architecture/01-architecture.md`. You can't ask the user questions, so make a reasonable choice, and record it in the document.
 
-If `docs/architecture/00-business-use-cases.md` exists, read it first, then follow the skill's traceability rules: add the "Use cases supported" section and update the traceability table.
+If `docs/architecture/00-business-use-cases.md` exists, read it first, then follow the skill's traceability rules: add the "Traceability" section and update the traceability matrix.
 
 ## Where to look
 
