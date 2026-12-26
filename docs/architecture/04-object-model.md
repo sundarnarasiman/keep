@@ -565,7 +565,7 @@ stateDiagram-v2
 
 ## Traceability
 
-**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md)
+**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md), [run workflows](sequence/run-workflows.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
@@ -581,8 +581,8 @@ stateDiagram-v2
 | [UC-10](00-business-use-cases.md#uc-10-group-alerts-into-incidents-with-ai) | [`aisuggestion`, `aifeedback`](03-database-model.md#diagram-4-incidents) | [`AISuggestion`, `AIFeedback`](#diagram-4-incidents), [forms of an incident](#how-an-incident-changes-form) | Not yet written |
 | [UC-11](00-business-use-cases.md#uc-11-manage-an-incident-to-resolution) | [`incident`, `commentmention`](03-database-model.md#diagram-4-incidents), [`alertaudit`](03-database-model.md#diagram-2-alerts) | [`Incident`, `CommentMention`](#diagram-4-incidents), [incident states](#incident) | Not yet written |
 | [UC-12](00-business-use-cases.md#uc-12-map-services-and-applications) | [`topologyservice`, `topologyservicedependency`, `topologyapplication`](03-database-model.md#diagram-6-service-topology) | [`TopologyService`, `TopologyServiceDependency`, `TopologyApplication`](#diagram-6-providers-and-service-topology) | [Correlate alerts](sequence/correlate-alerts.md#diagram-4-incidents-by-application), as one step |
-| [UC-13](00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`workflow`, `workflowversion`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `Step`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | [Receive an alert](sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved), as one step; [Correlate alerts](sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), as one step |
-| [UC-14](00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`workflow`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | Not yet written |
+| [UC-13](00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`workflow`, `workflowversion`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `Step`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | [Run workflows](sequence/run-workflows.md); [Receive an alert](sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved), as one step; [Correlate alerts](sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), as one step |
+| [UC-14](00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`workflow`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | [Run workflows](sequence/run-workflows.md#diagram-3-running-one-workflow), as one step |
 | [UC-15](00-business-use-cases.md#uc-15-report-on-operational-performance) | [`dashboard`](03-database-model.md#diagram-8-tenants-access-and-saved-views), [`incident`](03-database-model.md#diagram-4-incidents) | [`Dashboard`](#diagram-7-access-and-saved-views), [incident states](#incident) | Not yet written |
 | [UC-16](00-business-use-cases.md#uc-16-control-who-can-access-keep) | [`tenant`, `tenantapikey`, `user`](03-database-model.md#diagram-8-tenants-access-and-saved-views) | [`Tenant`, `TenantApiKey`, `User`, `AuthenticatedEntity`, `Role`](#diagram-7-access-and-saved-views) | Not yet written |
 
