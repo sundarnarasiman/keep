@@ -201,17 +201,17 @@ classDiagram
 
 ## Traceability
 
-**Previous:** [Receive an alert](../sequence/receive-alerts.md) · **Next:** Low-level design (not yet written)
+**Previous:** [Receive an alert](../sequence/receive-alerts.md) · **Next:** [Low-level design](../lld/tasks.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-02](../00-business-use-cases.md#uc-02-receive-alerts-from-monitoring-tools) | [From raw message to saved alert](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert), [after the alert is saved](../sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved) | [`process_event`](#diagram-1-the-tasks-and-what-they-use) | Not yet written |
-| [UC-04](../00-business-use-cases.md#uc-04-remove-duplicate-alerts) | [`AlertDeduplicator`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`AlertDeduplicator`](#diagram-2-finding-repeats) | Not yet written |
-| [UC-05](../00-business-use-cases.md#uc-05-add-business-context-to-alerts) | [`EnrichmentsBl`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`EnrichmentsBl`](#diagram-3-adding-details) | Not yet written |
-| [UC-06](../00-business-use-cases.md#uc-06-silence-alerts-during-planned-maintenance) | [`MaintenanceWindowsBl`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`MaintenanceWindowsBl`](#diagram-4-the-watcher) | Not yet written |
-| [UC-03](../00-business-use-cases.md#uc-03-import-incidents-from-other-tools) | No sequence diagram yet. Nearest: [object model](../04-object-model.md#how-an-incident-changes-form) | [`process_incident`](#diagram-1-the-tasks-and-what-they-use), in part | Not yet written |
-| [UC-08](../00-business-use-cases.md#uc-08-take-ownership-of-and-act-on-alerts) | No sequence diagram yet. Nearest: [object model](../04-object-model.md#alert) | [`EnrichmentsBl`](#diagram-3-adding-details), [`DismissalExpiryBl`](#diagram-4-the-watcher), in part | Not yet written |
-| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | No sequence diagram for the import yet. Nearest: [object model](../04-object-model.md#diagram-6-providers-and-service-topology) | [`process_topology`](#diagram-1-the-tasks-and-what-they-use), in part | Not yet written |
+| [UC-02](../00-business-use-cases.md#uc-02-receive-alerts-from-monitoring-tools) | [From raw message to saved alert](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert), [after the alert is saved](../sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved) | [`process_event`](#diagram-1-the-tasks-and-what-they-use) | [`tasks`](../lld/tasks.md) |
+| [UC-04](../00-business-use-cases.md#uc-04-remove-duplicate-alerts) | [`AlertDeduplicator`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`AlertDeduplicator`](#diagram-2-finding-repeats) | [`tasks`](../lld/tasks.md) |
+| [UC-05](../00-business-use-cases.md#uc-05-add-business-context-to-alerts) | [`EnrichmentsBl`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`EnrichmentsBl`](#diagram-3-adding-details) | [`tasks`](../lld/tasks.md) |
+| [UC-06](../00-business-use-cases.md#uc-06-silence-alerts-during-planned-maintenance) | [`MaintenanceWindowsBl`](../sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert) | [`MaintenanceWindowsBl`](#diagram-4-the-watcher) | [`tasks`](../lld/tasks.md) |
+| [UC-03](../00-business-use-cases.md#uc-03-import-incidents-from-other-tools) | No sequence diagram yet. Nearest: [object model](../04-object-model.md#how-an-incident-changes-form) | [`process_incident`](#diagram-1-the-tasks-and-what-they-use), in part | [`tasks`](../lld/tasks.md), in part |
+| [UC-08](../00-business-use-cases.md#uc-08-take-ownership-of-and-act-on-alerts) | No sequence diagram yet. Nearest: [object model](../04-object-model.md#alert) | [`EnrichmentsBl`](#diagram-3-adding-details), [`DismissalExpiryBl`](#diagram-4-the-watcher), in part | [`tasks`](../lld/tasks.md), in part |
+| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | No sequence diagram for the import yet. Nearest: [object model](../04-object-model.md#diagram-6-providers-and-service-topology) | [`process_topology`](#diagram-1-the-tasks-and-what-they-use), in part | [`tasks`](../lld/tasks.md), in part |
 
 "In part" means only the classes used by the background tasks are covered.
 
