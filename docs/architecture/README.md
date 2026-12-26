@@ -12,7 +12,8 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 2. Architecture | `/reverse-engineer architecture` | Written, linked to use cases |
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
-| 4. Low-level design | `/reverse-engineer object-model`, `sequence`, `class`, `lld` | Not yet written |
+| 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
+| 4. Low-level design | `/reverse-engineer sequence`, `class`, `lld` | Not yet written |
 
 ## Documents
 
@@ -22,3 +23,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [System architecture](01-architecture.md) | Containers, data stores, external systems and how they communicate | 2026-12-26 |
 | [High-level design](02-high-level-design.md) | Modules, how they depend on each other, shared concerns and design trade-offs | 2026-12-26 |
 | [Database model](03-database-model.md) | 47 tables in eight diagrams, links the database doesn't enforce, and differences from the migrations | 2026-12-26 |
+| [Object model](04-object-model.md) | Main concepts, their different forms in the code, and the states of alerts, incidents and workflow runs | 2026-12-26 |
