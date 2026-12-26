@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
-| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-02 written |
+| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-02 and UC-09 written |
 | 4. Low-level design | `/reverse-engineer class`, `lld` | Not yet written |
 
 ## Documents
@@ -26,3 +26,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Database model](03-database-model.md) | 47 tables in eight diagrams, links the database doesn't enforce, and differences from the migrations | 2026-12-26 |
 | [Object model](04-object-model.md) | Main concepts, their different forms in the code, and the states of alerts, incidents and workflow runs | 2026-12-26 |
 | [Sequence: receive an alert](sequence/receive-alerts.md) | How an alert is accepted, processed, saved and shown, including failures, pulling and message queues (UC-02) | 2026-12-26 |
+| [Sequence: correlate alerts into incidents](sequence/correlate-alerts.md) | How rules and the topology processor create, show, update and resolve incidents (UC-09) | 2026-12-26 |
