@@ -211,12 +211,12 @@ The browser of the person making the change reloads its own data after most of t
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams (not yet written)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
 | [UC-11](../00-business-use-cases.md#uc-11-manage-an-incident-to-resolution) | [`Incident`, `CommentMention`](../04-object-model.md#diagram-4-incidents), [incident states](../04-object-model.md#incident) | All diagrams | Not yet written |
-| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`](../04-object-model.md#diagram-5-workflows) | [`WorkflowManager`](#diagram-2-changing-the-status), as one step | Not yet written |
+| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`](../04-object-model.md#diagram-5-workflows) | [`WorkflowManager`](#diagram-2-changing-the-status), as one step | [`workflowmanager`](../class/workflowmanager.md) |
 
 "As one step" means this document shows where the use case fits in, not how it works inside. Related flows: [correlate alerts](correlate-alerts.md), and [run workflows](run-workflows.md), which continues from `insert_incident`.
 

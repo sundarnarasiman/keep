@@ -215,12 +215,12 @@ sequenceDiagram
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams (not yet written)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`, `Step`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows), [workflow run states](../04-object-model.md#workflow-run) | All diagrams | Not yet written |
-| [UC-14](../00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`Workflow`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows) | [Running one workflow](#diagram-3-running-one-workflow), as one step | Not yet written |
+| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`, `Step`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows), [workflow run states](../04-object-model.md#workflow-run) | All diagrams | [`workflowmanager`](../class/workflowmanager.md) |
+| [UC-14](../00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`Workflow`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows) | [Running one workflow](#diagram-3-running-one-workflow), as one step | [`workflowmanager`](../class/workflowmanager.md) |
 
 "As one step" means this document shows where the use case fits in, not how it works as a whole. An on-demand run is queued by the API and then follows Diagrams 3 and 4. Related flows: [receive an alert](receive-alerts.md) and [correlate alerts](correlate-alerts.md).
 
