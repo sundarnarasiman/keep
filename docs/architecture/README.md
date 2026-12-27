@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
-| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-07, UC-09, UC-11 and UC-13 written |
+| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-07, UC-09, UC-11, UC-13 and UC-16 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident` and `cel_to_sql` written |
 | 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident` and `cel_to_sql` written |
 
@@ -44,3 +44,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: monitor and find alerts](sequence/monitor-alerts.md) | How the alert list is searched, filtered and kept up to date, and how saved views and their sounds work (UC-07) | 2026-12-27 |
 | [Classes: cel_to_sql](class/cel_to_sql.md) | The classes that turn filters into database searches and count filter values, and which filters give wrong results (UC-07) | 2026-12-27 |
 | [Low-level design: cel_to_sql](lld/cel_to_sql.md) | How to change filters safely: comparisons, sorting, filter counts, where user text enters the SQL, and tests (UC-07) | 2026-12-27 |
+| [Sequence: control who can access Keep](sequence/control-access.md) | How people sign in, how every request is checked, what each role can do, and how users and API keys are managed (UC-16) | 2026-12-27 |

@@ -565,7 +565,7 @@ stateDiagram-v2
 
 ## Traceability
 
-**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [connect a tool](sequence/connect-tools.md), [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md), [run workflows](sequence/run-workflows.md), [manage an incident](sequence/manage-incident.md), [monitor alerts](sequence/monitor-alerts.md)
+**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [connect a tool](sequence/connect-tools.md), [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md), [run workflows](sequence/run-workflows.md), [manage an incident](sequence/manage-incident.md), [monitor alerts](sequence/monitor-alerts.md), [control access](sequence/control-access.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
@@ -584,7 +584,7 @@ stateDiagram-v2
 | [UC-13](00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`workflow`, `workflowversion`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `Step`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | [Run workflows](sequence/run-workflows.md); [Receive an alert](sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved), as one step; [Correlate alerts](sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), as one step; [Manage an incident](sequence/manage-incident.md#diagram-2-changing-the-status), as one step |
 | [UC-14](00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`workflow`, `workflowexecution`](03-database-model.md#diagram-5-workflows) | [`Workflow`, `WorkflowExecution`](#diagram-5-workflows), [workflow run states](#workflow-run) | [Run workflows](sequence/run-workflows.md#diagram-3-running-one-workflow), as one step |
 | [UC-15](00-business-use-cases.md#uc-15-report-on-operational-performance) | [`dashboard`](03-database-model.md#diagram-8-tenants-access-and-saved-views), [`incident`](03-database-model.md#diagram-4-incidents) | [`Dashboard`](#diagram-7-access-and-saved-views), [incident states](#incident) | Not yet written |
-| [UC-16](00-business-use-cases.md#uc-16-control-who-can-access-keep) | [`tenant`, `tenantapikey`, `user`](03-database-model.md#diagram-8-tenants-access-and-saved-views) | [`Tenant`, `TenantApiKey`, `User`, `AuthenticatedEntity`, `Role`](#diagram-7-access-and-saved-views) | Not yet written |
+| [UC-16](00-business-use-cases.md#uc-16-control-who-can-access-keep) | [`tenant`, `tenantapikey`, `user`](03-database-model.md#diagram-8-tenants-access-and-saved-views) | [`Tenant`, `TenantApiKey`, `User`, `AuthenticatedEntity`, `Role`](#diagram-7-access-and-saved-views) | [Control access](sequence/control-access.md) |
 
 **Tables without a concept here:** these support the concepts above and add no behaviour of their own.
 
