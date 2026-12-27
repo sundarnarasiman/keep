@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
-| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-07, UC-09, UC-11, UC-13 and UC-16 written |
+| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-07, UC-09, UC-10, UC-11, UC-13 and UC-16 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql` and `identitymanager` written |
 | 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql` and `identitymanager` written |
 
@@ -47,3 +47,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: control who can access Keep](sequence/control-access.md) | How people sign in, how every request is checked, what each role can do, and how users and API keys are managed (UC-16) | 2026-12-27 |
 | [Classes: identitymanager](class/identitymanager.md) | The classes behind the nine login methods, what each supports, and how Keycloak permissions work (UC-16) | 2026-12-27 |
 | [Low-level design: identitymanager](lld/identitymanager.md) | How to change access control safely: how each login method finds the role, settings, failures, adding a login method, and tests (UC-16) | 2026-12-27 |
+| [Sequence: group alerts into incidents with AI](sequence/suggest-incidents.md) | How AI suggestions are requested, reviewed and turned into incidents, what is sent out, and what goes wrong without a message (UC-10) | 2026-12-27 |
