@@ -565,11 +565,11 @@ stateDiagram-v2
 
 ## Traceability
 
-**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md), [run workflows](sequence/run-workflows.md), [manage an incident](sequence/manage-incident.md)
+**Previous:** [Database model](03-database-model.md) · **Next:** Sequence diagrams: [connect a tool](sequence/connect-tools.md), [receive an alert](sequence/receive-alerts.md), [correlate alerts](sequence/correlate-alerts.md), [run workflows](sequence/run-workflows.md), [manage an incident](sequence/manage-incident.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-01](00-business-use-cases.md#uc-01-connect-monitoring-and-response-tools) | [`provider`, `secret`](03-database-model.md#diagram-7-providers-and-secrets) | [`Provider`, `BaseProvider`](#diagram-6-providers-and-service-topology), [forms of a provider](#how-a-provider-changes-form) | Not yet written |
+| [UC-01](00-business-use-cases.md#uc-01-connect-monitoring-and-response-tools) | [`provider`, `secret`](03-database-model.md#diagram-7-providers-and-secrets) | [`Provider`, `BaseProvider`](#diagram-6-providers-and-service-topology), [forms of a provider](#how-a-provider-changes-form) | [Connect a tool](sequence/connect-tools.md) |
 | [UC-02](00-business-use-cases.md#uc-02-receive-alerts-from-monitoring-tools) | [`alert`, `lastalert`](03-database-model.md#diagram-2-alerts) | [`Alert`, `LastAlert`, `AlertDto`](#diagram-2-alerts), [forms of an alert](#how-an-alert-changes-form) | [Receive an alert](sequence/receive-alerts.md) |
 | [UC-03](00-business-use-cases.md#uc-03-import-incidents-from-other-tools) | [`incident`, `lastalerttoincident`](03-database-model.md#diagram-4-incidents) | [`Incident`](#diagram-4-incidents), [`BaseIncidentProvider`](#diagram-6-providers-and-service-topology), [forms of an incident](#how-an-incident-changes-form) | Not yet written |
 | [UC-04](00-business-use-cases.md#uc-04-remove-duplicate-alerts) | [`alertdeduplicationrule`](03-database-model.md#diagram-3-alert-processing-rules) | [`AlertDeduplicationRule`](#diagram-3-rules-applied-to-alerts) | [Receive an alert](sequence/receive-alerts.md#diagram-2-from-raw-message-to-saved-alert), as one step |
