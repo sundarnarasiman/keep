@@ -66,7 +66,7 @@ flowchart TB
     met{"True?"}
     throttle{"Throttled?"}
     render["render_context<br/>fill in the parameters"]
-    call["provider.query or provider.notify"]
+    callTool["provider.query or provider.notify"]
     failed{"Failed?"}
     retry{"Retries left?"}
     wait["Wait for the interval"]
@@ -82,10 +82,10 @@ flowchart TB
     met -->|"no"| skip
     met -->|"yes, or nothing to check"| throttle
     throttle -->|"yes"| skip
-    throttle -->|"no"| render --> call --> failed
+    throttle -->|"no"| render --> callTool --> failed
     failed -->|"no"| save --> ok
     failed -->|"yes"| retry
-    retry -->|"yes"| wait --> call
+    retry -->|"yes"| wait --> callTool
     retry -->|"no"| err
 ```
 

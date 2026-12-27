@@ -15,7 +15,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
 | 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-15 and UC-16 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` written |
-| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl` and `dashboard` written |
+| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` written |
 
 ## Documents
 
@@ -57,3 +57,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: take ownership of and act on alerts](sequence/act-on-alerts.md) | How alerts are assigned, commented on, changed, dismissed and handled in the source tool, and when these changes end (UC-08) | 2026-12-27 |
 | [Sequence: map services and applications](sequence/map-services.md) | How service maps are pulled, edited, exported and imported, and what happens to applications (UC-12) | 2026-12-27 |
 | [Classes: topologies](class/topologies.md) | The classes behind the service map and its applications, and the background check that raises incidents for them (UC-12, UC-09) | 2026-12-27 |
+| [Low-level design: topologies](lld/topologies.md) | How to change the service map and application incidents safely: rules for each change, incident life cycle, several processes, cost, and tests (UC-12, UC-09) | 2026-12-27 |
