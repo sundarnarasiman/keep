@@ -174,13 +174,13 @@ The example setup with Prometheus and Grafana is started with `--profile grafana
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [incident](../class/incident.md), and one for dashboards and metrics (not yet written)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [dashboard](../class/dashboard.md), [incident](../class/incident.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [`Dashboard`](../04-object-model.md#diagram-7-access-and-saved-views) | [Dashboards](#diagram-1-building-and-viewing-a-dashboard) | Not yet written |
+| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [`Dashboard`](../04-object-model.md#diagram-7-access-and-saved-views) | [Dashboards](#diagram-1-building-and-viewing-a-dashboard) | [`dashboard`](../class/dashboard.md) |
 | [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [Incident states](../04-object-model.md#incident) | [Incident report](#diagram-2-the-incident-report) | [`IncidentReportsBl`](../class/incident.md#diagram-4-the-incident-report) |
-| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | No concept in the object model. Nearest: [`metrics.py`](../02-high-level-design.md#reporting) in the high-level design | [Prometheus](#diagram-3-figures-for-prometheus) | Not yet written |
+| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | No concept in the object model. Nearest: [`metrics.py`](../02-high-level-design.md#reporting) in the high-level design | [Prometheus](#diagram-3-figures-for-prometheus) | [`dashboard`](../class/dashboard.md) |
 
 `/metrics/processing` watches Keep itself, not the user's operations. It is marked as supporting.
 

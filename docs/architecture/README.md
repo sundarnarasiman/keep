@@ -14,7 +14,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
 | 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-07, UC-09, UC-10, UC-11, UC-13, UC-15 and UC-16 written |
-| 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager` and `ai_suggestion_bl` written |
+| 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl` and `dashboard` written |
 | 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager` and `ai_suggestion_bl` written |
 
 ## Documents
@@ -51,3 +51,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Classes: ai_suggestion_bl](class/ai_suggestion_bl.md) | The class that asks the AI for incident suggestions, the forms a suggestion takes, and what is saved (UC-10) | 2026-12-27 |
 | [Low-level design: ai_suggestion_bl](lld/ai_suggestion_bl.md) | How to change AI suggestions safely: the question, reading the answer, failures, changing the model, and tests (UC-10) | 2026-12-27 |
 | [Sequence: report on operational performance](sequence/report-performance.md) | How dashboards, the incident report and the Prometheus figures are calculated, and why they differ (UC-15) | 2026-12-27 |
+| [Classes: dashboard](class/dashboard.md) | The code behind dashboards, their widgets, alert quality and the Prometheus figures (UC-15) | 2026-12-27 |
