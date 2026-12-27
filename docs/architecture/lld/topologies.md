@@ -201,7 +201,7 @@ poetry run pytest tests/test_topology.py --non-integration
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [`TopologiesService`](../class/topologies.md#diagram-1-topologiesservice-and-its-callers), [the map](../class/topologies.md#diagram-2-the-map) | [Rules for each change](#diagram-2-which-rules-apply-to-which-change), [changing by hand](#changing-by-hand), [data](#data-written) | `keep/topologies/topologies_service.py`, `keep/api/routes/topology.py` |
+| [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [`TopologiesService`](../class/topologies.md#diagram-1-topologiesservice-and-its-callers), [the map](../class/topologies.md#diagram-2-the-map), [`TopologyProcessor`](../class/rulesengine.md#diagram-3-incidents-by-application) | [Rules for each change](#diagram-2-which-rules-apply-to-which-change), [changing by hand](#changing-by-hand), [data](#data-written) | `keep/topologies/topologies_service.py`, `keep/api/routes/topology.py` |
 | [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [`TopologyProcessor`](../class/topologies.md#diagram-4-topologyprocessor) | [One check](#diagram-1-one-check-of-an-application), [how an incident develops](#how-an-applications-incident-develops), [speed](#concurrency-and-speed) | `keep/topologies/topology_processor.py` |
 
 **Not covered:** the map page in the web app is also part of UC-12. It has no low-level design.
