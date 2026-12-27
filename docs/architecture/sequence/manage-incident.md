@@ -10,7 +10,7 @@ This describes what happens when a person works on an incident: opening it, taki
 
 - The incident exists: raised by a [rule or application](correlate-alerts.md), imported, or created by a user.
 - The user has `read:incident` to view it and `write:incident` to change it.
-- The AI assistant needs `OPEN_AI_API_KEY` in the web app.
+- The AI assistant needs `OPEN_AI_API_KEY` or `OPENAI_API_KEY` in the web app.
 
 In the diagrams, an open arrow (`-)`) means the sender doesn't wait for an answer. "Database" stands for the functions in `keep/api/core/db.py`.
 

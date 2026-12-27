@@ -9,7 +9,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | Stage | Command | Status |
 |---|---|---|
 | 1. Business use cases | `/reverse-engineer use-cases` | Written, checked against the code on 2026-12-27, awaiting review |
-| 2. Architecture | `/reverse-engineer architecture` | Written, linked to use cases |
+| 2. Architecture | `/reverse-engineer architecture` | Written, linked to use cases, checked against the code on 2026-12-27 |
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |

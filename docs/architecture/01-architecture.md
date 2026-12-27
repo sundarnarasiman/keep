@@ -1,6 +1,6 @@
 # Keep system architecture
 
-> Reverse engineered from commit `0f521f61` on 2026-12-26. Checked again against commit `later` on 2026-12-27.
+> Reverse engineered from commit `0f521f61` on 2026-12-26. Checked again against commit `2a8ba508` on 2026-12-27.
 
 ## Summary
 
