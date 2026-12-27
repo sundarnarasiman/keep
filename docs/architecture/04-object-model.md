@@ -1,6 +1,6 @@
 # Keep object model
 
-> Reverse engineered from commit `40087df1` on 2026-12-26.
+> Reverse engineered from commit `40087df1` on 2026-12-26. Checked again against commit `b917c2dd` on 2026-12-27.
 
 ## Summary
 
@@ -467,7 +467,7 @@ flowchart LR
 
 - **Converting back loses information.** `to_db_incident` doesn't copy `tenant_id`, `incident_type`, `incident_application`, `resolve_on`, `rule_id` or `forced_severity`, so they return to their defaults.
 - **AI details are dropped.** The confidence score and recommended actions aren't saved on the `Incident`. They remain only in `AISuggestion`.
-- **Alerts are loaded when needed.** `IncidentDto.alerts` reads the database the first time it is used, unless alerts were supplied.
+- **Alerts are loaded at every use.** `IncidentDto.alerts` reads the database each time it is used, unless alerts were supplied. In a test, three uses caused three reads.
 - **Missing application becomes text.** `from_db_incident` turns an empty `incident_application` into the word `"None"`.
 
 ### How a workflow changes form
@@ -476,7 +476,7 @@ flowchart LR
 
 ### How a provider changes form
 
-`ProvidersFactory.get_installed_providers` copies the general description of the tool type and fills in the values from the `Provider` table. The credentials come from the secret store. An installed provider whose secret is missing is left out of the list, with only a warning in the log.
+`ProvidersFactory.get_installed_providers` copies the general description of the tool type and fills in the values from the `Provider` table. The credentials come from the secret store. When the credentials are asked for (`include_details`), an installed provider whose secret is missing is left out of the list, with only a warning in the log.
 
 ## States
 
@@ -495,15 +495,16 @@ stateDiagram-v2
     acknowledged --> firing : new event, if the change was temporary
     suppressed --> firing : dismissal ends, or new event if temporary
     maintenance --> firing : window ends
-    resolved --> firing : tool reports it again
+    resolved --> firing : tool reports it again, unless a user's change is permanent
 ```
 
 - **The visible status has two sources:** the newest event, and any enrichment on top of it. Removing the enrichment brings back the status from the tool.
 - **`pending`** ("no data") isn't shown. A tool can report it at any time.
 - **An alert can start in any state.** For example, the first event may already be `resolved`.
 - **Temporary changes** are stored with a `disposable_` copy. They are removed when the next event for the alert is saved. Resolving or acknowledging an incident changes its alerts this way.
-- **Dismissal:** the API sets `suppressed` together with `dismissed`. When `dismissUntil` passes, `DismissalExpiryBl` removes both.
-- **Maintenance windows** act only if `suppress` is on; otherwise the alert isn't saved at all. With `MAINTENANCE_WINDOW_STRATEGY=recover_previous_status`, the earlier status is kept in `previous_status` and restored when the window ends. The diagram shows `firing`, but any status not ignored by the window can be affected.
+- **Permanent changes** stay on top of every later event. The API makes a change permanent unless `dispose_on_new_alert` is set. An alert resolved this way stays `resolved`, even when its tool reports it as firing again.
+- **Dismissal:** the API sets `suppressed` together with `dismissed`. When `dismissUntil` passes, `DismissalExpiryBl` turns off `dismissed` and removes the status, but only if the watcher runs. That needs `WATCHER=true` or ARQ workers. Otherwise the alert [stays `suppressed`](sequence/act-on-alerts.md#dismissal-with-an-end-date).
+- **Maintenance windows** change the status only if `suppress` is on; otherwise the alert isn't saved at all. By default the event itself is saved as `suppressed`, so the alert stays that way until its next event after the window. With `MAINTENANCE_WINDOW_STRATEGY=recover_previous_status`, the earlier status is kept in `previous_status` and restored when the window ends. The diagram shows `firing`, but any status not ignored by the window can be affected.
 
 ### Incident
 
@@ -521,6 +522,8 @@ stateDiagram-v2
     firing --> deleted : user
     acknowledged --> deleted : user
     resolved --> deleted : user
+    deleted --> firing : imported again
+    deleted --> resolved : user resolves its last open alert
 ```
 
 | `resolve_on` | The incident resolves by itself when |
@@ -531,8 +534,9 @@ stateDiagram-v2
 | `never` | It doesn't. The default for correlation rules |
 
 - **When a user resolves an alert,** only `all_resolved` is checked. The other two are checked when a new event arrives.
-- **Rule incidents don't reopen.** If the incident is resolved, merged, deleted or older than the rule's `timeframe`, the next firing alert creates a new incident, linked through `same_incident_in_the_past_id`.
-- **Application incidents can reopen.** `TopologyProcessor` sets a resolved incident back to `firing` when its alerts return. It counts suppressed alerts as resolved.
+- **Rule incidents don't reopen by themselves.** If the incident is resolved, merged or deleted, or its newest alert is older than the rule's `timeframe`, the next firing alert creates a new incident, linked through `same_incident_in_the_past_id`.
+- **Application incidents can reopen.** `TopologyProcessor` sets a resolved incident back to `firing` when its alerts return. It counts suppressed alerts as resolved. This happens only with `all_resolved`, the default. A merged incident [stays the application's incident](class/topologies.md#topologyprocessor), so from reading the code it can also change from `merged` to `resolved`.
+- **Deleted incidents can come back.** Importing the incident again [sets it to the tool's status](sequence/import-incidents.md#what-an-import-does-to-work-done-in-keep), and resolving its last open alert sets it to `resolved` (open question 2).
 - **`end_time`** is set when a user resolves the incident, not when it resolves by itself.
 
 Two more fields decide whether an incident is shown:
@@ -561,6 +565,7 @@ stateDiagram-v2
 
 - The `WorkflowStatus` enumeration lists only `success`, `error` and `providers_not_configured`. `in_progress` and `timeout` are plain text in `db.py`.
 - `timeout` applies only to scheduled runs, when the next run is due. A new run then takes over.
+- `providers_not_configured` is recorded only for scheduled runs and repeated attempts. When an alert or incident triggers a workflow with a missing provider, [no run is recorded](sequence/run-workflows.md#failures).
 - These limits only change the recorded status. Nothing was found that stops the run itself.
 
 ## Traceability
@@ -607,13 +612,14 @@ stateDiagram-v2
 | Maintenance status and recovery | `keep/api/bl/maintenance_windows_bl.py:107`, `:155`, `keep/api/core/db.py:6108`, `keep/api/consts.py:31` |
 | Mapping from the service map | `keep/api/bl/enrichments_bl.py:429` |
 | `Incident`, its types and statuses | `keep/api/models/db/incident.py:31`, `:51`, `:78` |
-| `IncidentDto` and its conversions | `keep/api/models/incident.py:63`, `:174`, `:228` |
+| `IncidentDto`, its alerts and its conversions | `keep/api/models/incident.py:63`, `:140`, `:174`, `:228` |
 | Creating incidents from DTOs | `keep/api/core/db.py:4172` |
 | AI suggestions to `IncidentDto` | `keep/api/bl/ai_suggestion_bl.py:468` |
 | Changing status, automatic resolution | `keep/api/bl/incidents_bl.py:432`, `:478` |
 | Resolution after a user resolves an alert | `keep/api/bl/enrichments_bl.py:1003`, `keep/api/routes/alerts.py:1016` |
 | Expired incidents and new ones from a rule | `keep/api/core/db.py:2496`, `:2532`, `keep/rulesengine/rulesengine.py:249` |
 | Incident becomes visible | `keep/rulesengine/rulesengine.py:140` |
+| Deleted incidents imported again | `keep/api/tasks/process_incident_task.py:54`, `keep/api/core/db.py:4241` |
 | Merging and deleting | `keep/api/core/db.py:4930`, `:4304` |
 | Application incidents | `keep/topologies/topology_processor.py:263`, `:342` |
 | `Rule`, `ResolveOn` | `keep/api/models/db/rule.py:12`, `:37`, `keep/api/models/rule.py:6` |
@@ -621,7 +627,7 @@ stateDiagram-v2
 | `Step` | `keep/step/step.py:14`, `:19` |
 | YAML to `Workflow` | `keep/workflowmanager/workflowstore.py:152`, `keep/parser/parser.py:146` |
 | `WorkflowDTO` | `keep/api/models/workflow.py:25` |
-| Workflow run states and limits | `keep/workflowmanager/workflowscheduler.py:41`, `:374`, `keep/api/core/db.py:110`, `:229`, `:418` |
+| Workflow run states and limits | `keep/workflowmanager/workflowscheduler.py:41`, `:151`, `:374`, `:454`, `keep/api/core/db.py:110`, `:229`, `:418` |
 | Provider base classes | `keep/providers/base/base_provider.py:47`, `:928`, `:933` |
 | Provider forms | `keep/api/models/provider.py:14`, `keep/providers/providers_factory.py:479` |
 | Topology classes | `keep/api/models/db/topology.py:28`, `:39`, `:85`, `:135`, `:213` |
@@ -637,13 +643,13 @@ stateDiagram-v2
 
 ## Open questions
 
-Question 1 was partly tested by running the code. The rest come from reading it.
+Question 1 was partly tested by running the code, and question 2 was tested on a temporary SQLite database. The rest come from reading the code. Answered questions keep their number, because other documents refer to them.
 
 1. **Can incidents that need approval ever be approved?** (UC-09) Three problems were found:
    - They are saved with `is_visible` off, and the incident list hides those unless a filter mentions `is_visible` (`keep/api/core/incidents.py:297`). The web app's request for suggestions doesn't mention it.
    - Confirming one should always fail. `keep/api/core/db.py:5047` uses `joinedload(Incident.alerts)`, but `alerts` is a plain Python property. Building that query with the project's library versions raised `ArgumentError`.
    - Even without that error, confirming sets `is_visible` but leaves `is_candidate` on.
-2. **Can a deleted incident come back?** (UC-11) Deleting an incident keeps its alert links. When a user then resolves the last open alert, `check_incident_resolution` sets every linked incident with `all_resolved` to `resolved`, without checking whether it was deleted (`keep/api/bl/enrichments_bl.py:1003`).
+2. **Answered: can a deleted incident come back?** (UC-11) Yes, in the test it became `resolved`. Deleting an incident keeps its alert links. When a user then resolves the last open alert, `check_incident_resolution` sets every linked incident with `all_resolved` to `resolved`, without checking whether it was deleted (`keep/api/bl/enrichments_bl.py:1003`).
 3. **Should incidents that resolve by themselves have an end time?** (UC-15) Without `end_time`, they are left out of the average time to resolve (`keep/api/bl/incident_reports.py:231`), so the report covers only incidents resolved by hand or imported with an end time.
 4. **Do `first_resolved` and `last_resolved` work on PostgreSQL?** (UC-09) The query uses `HAVING max(timestamp)` without a comparison (`keep/api/core/db.py:5566`). PostgreSQL accepts only true-or-false conditions there.
 5. **Should status changes be restricted?** Today a merged or deleted incident can be set back to `firing` through the API.
