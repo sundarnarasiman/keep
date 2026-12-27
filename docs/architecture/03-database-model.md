@@ -1,6 +1,6 @@
 # Keep database model
 
-> Reverse engineered from commit `80c47d8f` on 2026-12-26. Checked again against commit `later` on 2026-12-27.
+> Reverse engineered from commit `80c47d8f` on 2026-12-26. Checked again against commit `3fe67ec2` on 2026-12-27.
 
 ## Summary
 
