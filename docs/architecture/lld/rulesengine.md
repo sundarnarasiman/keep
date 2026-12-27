@@ -91,7 +91,7 @@ A number, or a missing parent field, raises an error here. See [open question 1]
 
 1. Take the newest incident with the same tenant, rule and group.
 2. Treat it as expired if it is resolved, merged or deleted.
-3. Otherwise, treat it as expired if its newest alert event is more than `timeframe` seconds old.
+3. Otherwise, treat it as expired if its newest alert event is more than `timeframe` seconds old. An alert that is already in the incident has just been saved, so it always [keeps the incident open](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident).
 
 `timeframe` is always in seconds. `timeunit` is stored, but no code was found that uses it when checking rules.
 

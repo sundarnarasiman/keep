@@ -1,6 +1,6 @@
 # Sequence: correlate alerts into incidents
 
-> Reverse engineered from commit `76e193c6` on 2026-12-26.
+> Reverse engineered from commit `76e193c6` on 2026-12-26. Checked again against commit `eb040f69` on 2026-12-27.
 
 ## Summary
 
@@ -82,6 +82,10 @@ sequenceDiagram
 
 An incident counts as expired when it is resolved, merged or deleted, or when its newest alert event is older than the rule's `timeframe`.
 
+**An alert that is already in the incident always keeps it open.** The new event is saved before the rules run, so it is itself the newest one. In a test with a `timeframe` of 10 minutes, the same alert returned after 3 days and stayed in the old incident. A different alert after 3 days started a new one.
+
+A firing alert doesn't start an incident if it was restored after a maintenance window and has been resolved in the meantime.
+
 ## Diagram 3: Deciding when the incident becomes visible
 
 ```mermaid
@@ -153,6 +157,7 @@ sequenceDiagram
 - A rule is one CEL expression. `_extract_subrules` splits it at `) || (`, so each part joined by "or" counts as one condition. An expression joined only by "and" is a single condition.
 - A condition that uses a name missing inside a field, such as `labels.x`, counts as "no match". If a main field such as `service` is empty or missing, the check usually fails with an error instead, and the whole rule skips that alert, even if another condition matches. See the [low-level design](../lld/rulesengine.md#reading-a-rule-_check_if_rule_apply).
 - Only the first entry of an alert's `source` list is compared.
+- **A rule with `create_on` set to `all` and the word `null` can't be met by several alerts together.** The word is replaced before the check, so the condition is no longer recognised afterwards. In the test, the incident stayed hidden. Without `null`, it was shown.
 
 ### Grouping
 
@@ -165,10 +170,13 @@ sequenceDiagram
 - `assign_alert_to_incident` stores the link, then updates the incident's alert count, sources, services, start time and last seen time. Severity becomes the highest of the alerts, unless a user has set it.
 - **An alert that is already linked changes none of these.** The function returns early (see [Open questions](#open-questions)).
 - A matching alert that isn't firing can still join an open incident. It just can't start one.
+- **An alert that a user removed comes back with its next event,** as long as the incident is open. Only application incidents respect the removal.
 
 ### Threshold
 
 - Keep compares `threshold` with the larger of two numbers: how many different alerts are in the incident, and how many events they have had since they were last resolved. One alert that fires five times can therefore meet a threshold of five. Exact duplicates don't count, because they are removed before this step.
+- **For the event that starts the incident, only the number of alerts counts.** In a test with a threshold of 3, an alert that had already fired three times before the rule existed started a hidden incident. The incident became visible with the next event.
+- With `KEEP_CALCULATE_START_FIRING_TIME_ENABLED=false`, repeats don't count at all.
 - While an incident is hidden, no workflow events are sent and it isn't in the incident list.
 
 ### Saving and failures
@@ -181,6 +189,7 @@ sequenceDiagram
 
 - The incident is visible at once and has no threshold or approval step.
 - Its type is `topology`, and `incident_application` holds the application's ID.
+- Only services that have a dependency on the map are checked. See [Map services](map-services.md).
 - When all its alerts are resolved or suppressed, it is resolved. If one returns, the same incident reopens.
 - Alerts that a user removed from the incident aren't added again.
 - Every API process runs its own copy of the thread.
@@ -191,6 +200,7 @@ sequenceDiagram
 |---|---|---|
 | `KEEP_CORRELATION_ENABLED` | `true` | Runs correlation rules |
 | `KEEP_CORRELATIONS_DIRECTORY` | Not set | Loads rules from files at startup |
+| `KEEP_CALCULATE_START_FIRING_TIME_ENABLED` | `true` | Counts repeats, which `threshold` needs |
 | `KEEP_TOPOLOGY_PROCESSOR` | `false` | Runs the application check |
 | `KEEP_TOPOLOGY_PROCESSOR_INTERVAL` | 10 seconds | Time between checks |
 | `KEEP_TOPOLOGY_PROCESSOR_LOOK_BACK_WINDOW` | 15 minutes | None. It is read but never used |
@@ -199,7 +209,7 @@ sequenceDiagram
 
 | Option | Default | Effect |
 |---|---|---|
-| `timeframe` | Required | How long an incident keeps accepting alerts after its newest one |
+| `timeframe` | Required | How long an incident keeps accepting **other** alerts after its newest one |
 | `grouping_criteria` | None | Fields that separate alerts into groups |
 | `threshold` | 1 | Alerts or repeats needed before the incident is shown |
 | `create_on` | `any` | Whether one condition is enough, or all are needed |
@@ -234,6 +244,9 @@ sequenceDiagram
 | Finding or starting an incident | `keep/rulesengine/rulesengine.py:249`, `keep/api/core/db.py:2496`, `:2532` |
 | Linking alerts | `keep/api/core/db.py:3723`, `:4489` |
 | Visibility and threshold | `keep/rulesengine/rulesengine.py:140`, `:361` |
+| Counting repeats | `keep/api/utils/enrichment_helpers.py:152` |
+| Replacing `null` | `keep/rulesengine/rulesengine.py:483` |
+| Restored alerts that were resolved | `keep/rulesengine/rulesengine.py:121` |
 | Automatic resolution | `keep/api/bl/incidents_bl.py:432` |
 | Workflow and browser events | `keep/rulesengine/rulesengine.py:757`, `keep/api/bl/incidents_bl.py:214`, `keep/workflowmanager/workflowmanager.py:124` |
 | Database retries | `keep/api/core/db.py:170`, `keep/rulesengine/rulesengine.py:180` |
@@ -247,14 +260,14 @@ sequenceDiagram
 
 ## Open questions
 
-Question 1 was tested by running the grouping function on its own. The rest come from reading the code.
+Question 1 was tested by running the grouping function on its own. Questions 2 to 7 were tested by running the real classes on a temporary SQLite database. In questions 5 and 6, the situation was forced.
 
 1. **Should one alert be able to stop all correlation rules?** (UC-09) If a grouping field holds a number, or its parent field is missing (such as `labels.a.b` without `labels.a`), working out the group raises an error. It isn't caught inside the loop, so the remaining rules are skipped for that delivery (`keep/rulesengine/rulesengine.py:116`).
-2. **Should an incident change when an alert already in it gets worse?** (UC-09) `add_alerts_to_incident` returns early for linked alerts, so a rise from `warning` to `critical` doesn't raise the incident's severity, and the last seen time stays the same (`keep/api/core/db.py:4555`).
-3. **Can workflows run every 10 seconds for an application incident?** (UC-13) `TopologyProcessor` sends an "updated" event on every check while the application's services have any alerts, even if nothing changed (`keep/topologies/topology_processor.py:339`). A workflow that runs on incident updates would start each time.
-4. **Should resolved alerts raise an application incident?** (UC-09) The check doesn't look at the alert's status or age. An application whose only alerts are already resolved still gets a new incident, which the next check resolves (`keep/topologies/topology_processor.py:172`). The look-back setting that might prevent this isn't used.
-5. **Can two processes create the same incident twice?** (UC-09) Nothing in the database prevents two open incidents for the same rule and group, or for the same application. Alerts are processed in parallel, so this looks possible.
-6. **Can the wrong alert match a rule?** (UC-09) After a `ValueError` whose text isn't "Invalid name", the loop continues with the result from the previous alert or rule (`keep/rulesengine/rulesengine.py:94`).
-7. **Are tenants that turned the topology processor off still checked?** The setting for each tenant is read, but the loop goes through all of them (`keep/topologies/topology_processor.py:124`). This matters only with several tenants.
+2. **Should an incident change when an alert already in it gets worse?** (UC-09) `add_alerts_to_incident` returns early for linked alerts, so the last seen time stays the same (`keep/api/core/db.py:4555`). In the test, an alert rose from `warning` to `critical`, and its incident stayed at `warning`.
+3. **Should workflows run every 10 seconds for an application incident?** (UC-13) As the test confirmed, `TopologyProcessor` sends an "updated" event on every check while the application's services have any alerts, even if nothing changed (`keep/topologies/topology_processor.py:339`). A workflow that runs on incident updates would start each time.
+4. **Should resolved alerts raise an application incident?** (UC-09) The check doesn't look at the alert's status or age. In the test, an application whose only alert was resolved and 30 days old still got a new incident, which the next check resolved (`keep/topologies/topology_processor.py:172`). The look-back setting that might prevent this isn't used.
+5. **Should two processes be able to create the same incident twice?** (UC-09) Nothing in the database prevents two open incidents for the same rule and group. In the test, two sessions both looked before either had saved, and two incidents were created. The same happens for [applications](../lld/topologies.md#concurrency-and-speed). Alerts are processed in parallel, so several alerts arriving together could cause this.
+6. **Should an error let the wrong alert match a rule?** (UC-09) After a `ValueError` whose text isn't "Invalid name", the loop continues with the result from the previous alert or rule (`keep/rulesengine/rulesengine.py:94`). In the test, with such an error forced, the second alert was added to the incident of the first. How often this error occurs in practice isn't known.
+7. **Should tenants that turned the topology processor off still be checked?** They are. The setting for each tenant is read, but the loop goes through all of them (`keep/topologies/topology_processor.py:124`). This matters only with several tenants.
 
 Two related questions are recorded elsewhere: whether incidents that need approval [can ever be approved](../04-object-model.md#open-questions), and whether an application incident can pick up [other applications' alerts](../00-business-use-cases.md#open-questions).
