@@ -186,11 +186,11 @@ See [the incident report](incident.md#diagram-4-the-incident-report).
 
 ## Traceability
 
-**Previous:** [Group alerts into incidents with AI](../sequence/suggest-incidents.md) · **Next:** Low-level design (not yet written)
+**Previous:** [Group alerts into incidents with AI](../sequence/suggest-incidents.md) · **Next:** [Low-level design](../lld/ai_suggestion_bl.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-10](../00-business-use-cases.md#uc-10-group-alerts-into-incidents-with-ai) | [Asking for suggestions](../sequence/suggest-incidents.md#diagram-1-asking-for-suggestions), [reviewing and creating](../sequence/suggest-incidents.md#diagram-2-reviewing-and-creating) | [`AISuggestionBl`](#diagram-1-aisuggestionbl-and-what-it-uses), [`IncidentCandidate`, `IncidentCommit`](#diagram-2-the-forms-of-a-suggestion), [`AISuggestion`, `AIFeedback`](#diagram-3-what-is-saved) | Not yet written |
+| [UC-10](../00-business-use-cases.md#uc-10-group-alerts-into-incidents-with-ai) | [Asking for suggestions](../sequence/suggest-incidents.md#diagram-1-asking-for-suggestions), [reviewing and creating](../sequence/suggest-incidents.md#diagram-2-reviewing-and-creating) | [`AISuggestionBl`](#diagram-1-aisuggestionbl-and-what-it-uses), [`IncidentCandidate`, `IncidentCommit`](#diagram-2-the-forms-of-a-suggestion), [`AISuggestion`, `AIFeedback`](#diagram-3-what-is-saved) | [`ai_suggestion_bl`](../lld/ai_suggestion_bl.md) |
 
 **Participants described elsewhere:** [`IncidentBl`](incident.md#diagram-1-incidentbl-and-what-it-uses) and [`WorkflowManager`](workflowmanager.md). The routes and "Database" are functions, and the review screen is part of the web app.
 
