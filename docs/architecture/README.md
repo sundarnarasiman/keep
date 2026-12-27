@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
-| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-03, UC-07, UC-09, UC-10, UC-11, UC-13, UC-15 and UC-16 written |
+| 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-13, UC-15 and UC-16 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl` and `dashboard` written |
 | 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl` and `dashboard` written |
 
@@ -54,3 +54,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Classes: dashboard](class/dashboard.md) | The code behind dashboards, their widgets, alert quality and the Prometheus figures (UC-15) | 2026-12-27 |
 | [Low-level design: dashboard](lld/dashboard.md) | How to change dashboards and figures safely: counting by hour, time zones, settings, adding widgets, and tests (UC-15) | 2026-12-27 |
 | [Sequence: import incidents from other tools](sequence/import-incidents.md) | How incidents from PagerDuty, ServiceNow and Grafana Incident are received or pulled, recognised and saved (UC-03) | 2026-12-27 |
+| [Sequence: take ownership of and act on alerts](sequence/act-on-alerts.md) | How alerts are assigned, commented on, changed, dismissed and handled in the source tool, and when these changes end (UC-08) | 2026-12-27 |
