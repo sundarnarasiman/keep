@@ -15,7 +15,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases |
 | 4. Low-level design | `/reverse-engineer sequence` | In progress: UC-01, UC-02, UC-09, UC-11 and UC-13 written |
 | 4. Low-level design | `/reverse-engineer class` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers` and `incident` written |
-| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks` and `providers` written |
+| 4. Low-level design | `/reverse-engineer lld` | In progress: `workflowmanager`, `rulesengine`, `tasks`, `providers` and `incident` written |
 
 ## Documents
 
@@ -40,3 +40,4 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Classes: providers](class/providers.md) | The classes that talk to outside tools, how they are found by name, and how Keep works out what each can do (UC-01) | 2026-12-27 |
 | [Low-level design: providers](lld/providers.md) | How to add or change a tool safely: naming, setup from files, secret stores, errors, queue readers and tests (UC-01) | 2026-12-27 |
 | [Classes: incident](class/incident.md) | The classes that manage incidents, the forms an incident takes, and the incident report (UC-11, partly UC-03, UC-10 and UC-15) | 2026-12-27 |
+| [Low-level design: incident](lld/incident.md) | How to change incident code safely: calculated figures, automatic resolving, merging, failures and tests (UC-11, partly UC-03, UC-09, UC-10 and UC-15) | 2026-12-27 |

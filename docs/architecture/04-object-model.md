@@ -527,7 +527,7 @@ stateDiagram-v2
 |---|---|
 | `all_resolved` | Every alert in it is resolved. The default for incidents |
 | `first_resolved` | The earliest alert is resolved |
-| `last_resolved` | The latest alert is resolved |
+| `last_resolved` | Meant to be when the latest alert is resolved. The code checks the alert that changed longest ago. See the [low-level design](lld/incident.md#open-questions) |
 | `never` | It doesn't. The default for correlation rules |
 
 - **When a user resolves an alert,** only `all_resolved` is checked. The other two are checked when a new event arrives.
