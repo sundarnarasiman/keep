@@ -172,7 +172,7 @@ Most switches in `process_event_task.py` are compared with the exact text `true`
 
 ## Concurrency
 
-- Deliveries run in up to 5 threads per process, and nothing keeps alerts for one fingerprint in order. `set_last_alert` protects `lastalert`, by locking the row and ignoring older events.
+- Deliveries run in up to 5 threads per process, and nothing keeps alerts for one fingerprint in order. `set_last_alert` protects `lastalert`, by locking the row and ignoring events that Keep created earlier. It doesn't compare the tool's own time, `lastReceived`.
 - Two deliveries of the same new alert can both be saved, because each reads the hash before the other has written it.
 - `EnrichmentsBl` must not be shared between threads. It keeps a database session and a list of log lines.
 - `NotificationCache` is shared without a lock. At worst, a message is sent twice.

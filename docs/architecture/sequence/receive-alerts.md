@@ -1,6 +1,6 @@
 # Sequence: receive an alert
 
-> Reverse engineered from commit `9c1df8af` on 2026-12-26.
+> Reverse engineered from commit `9c1df8af` on 2026-12-26. Checked again against commit `8da047a7` on 2026-12-27.
 
 ## Summary
 
@@ -39,6 +39,9 @@ sequenceDiagram
     API->>API: parse_event_raw_body(event)
     alt The provider can't parse the body
         API-->>Tool: 400 Malformed event
+    end
+    opt The request has a provider_name, but no such provider is connected
+        API-->>Tool: 404 Provider not found
     end
     alt Default
         API-)Pool: submit process_event
@@ -133,7 +136,7 @@ sequenceDiagram
     end
 ```
 
-Each of these steps catches its own errors. If one fails, it is logged and the next one still runs.
+Most of these steps catch their own errors: the error is logged, and the next step still runs. The exception is connecting to Elasticsearch. If its settings are incomplete, such as a missing `ELASTIC_INDEX_SUFFIX`, the steps after it don't run, and the alert counts as failed although it is saved. The same goes for `bulk_upsert_alert_fields` in diagram 2.
 
 ## Diagram 4: When processing fails
 
@@ -196,19 +199,20 @@ sequenceDiagram
 ### Accepting
 
 - **The reply comes before the work.** Bad data that the provider class doesn't reject is discovered only later, in the background.
-- **By default, waiting alerts are in memory.** Each API process has 5 threads (`KEEP_EVENT_WORKERS`) and a queue without a size limit. Alerts still waiting are lost if the process stops. With Redis they are kept in the queue.
+- **By default, waiting alerts are in memory.** Each API process has 5 threads (`KEEP_EVENT_WORKERS`) and a queue without a size limit. Alerts still waiting are lost if the process stops. With Redis they are kept in the queue, but for no more than one day. That is the default of the `arq` library, and Keep doesn't change it.
 - **Who formats the alert.** The class for the tool in the address does. Generic alerts, and unknown types that reach this point, use the `keep` provider.
 
 ### Fingerprint and duplicates
 
 - The fingerprint is set by the provider class, then replaced if there is a custom deduplication rule, then replaced again if the request contains a `fingerprint` parameter.
-- A **full duplicate** has the same content as the last saved event, ignoring `lastReceived` by default. It only updates the time on the existing alert. It doesn't start workflows or correlation.
+- A **full duplicate** has the same content as the last saved event, ignoring `lastReceived` by default. It only updates the time on the existing alert, and doesn't start workflows or correlation. With `KEEP_AUDIT_EVENTS_ENABLED=false`, the time isn't updated either.
 - A **partial duplicate** has the same fingerprint but different content. It is saved as a new event.
+- **Repeats inside one message aren't recognised.** Alerts are compared only with what was saved before the message. In a test, the same alert twice in one message was saved twice, and both copies went on to workflows.
 
 ### Saving
 
 - **Saving isn't one transaction.** Each alert is committed on its own, and `lastalert` is updated in a second commit. A failure part of the way through leaves the earlier steps in place.
-- **Order of events is protected.** `set_last_alert` locks the row and ignores an event that is older than the current one.
+- **The order of saving is protected, not the order in the tool.** `set_last_alert` locks the row and ignores an event that Keep created earlier than the current one. It doesn't look at `lastReceived`, the tool's own time. In a test, an event from 1 January that arrived after one from 5 January became the current state of the alert.
 - **Rules that fail don't stop the alert.** Errors in extraction, mapping and resolving incidents are logged only.
 
 ### Workflows, incidents and live updates
@@ -224,6 +228,12 @@ sequenceDiagram
 - The time is recorded before the pull starts. If the pull fails, the next attempt also waits for the full interval.
 - Pulled alerts aren't announced to browsers. They appear the next time the list is loaded.
 - Incidents and service maps are pulled in the same task (UC-03 and UC-12). They aren't shown here.
+- Pulled alerts are always processed in the API process, even with `REDIS=true`, so they are never retried.
+
+### Message queues
+
+- Every API process runs its own consumer thread for each connected queue.
+- A consumer that stops because of an error isn't started again until Keep restarts. See [question 4 of the providers design](../lld/providers.md#open-questions).
 
 ### Settings that change this flow
 
@@ -234,13 +244,15 @@ sequenceDiagram
 | `KEEP_MAINTENANCE_WINDOWS_ENABLED` | `true` | Checks maintenance windows |
 | `MAINTENANCE_WINDOW_STRATEGY` | `default` | What happens to silenced alerts |
 | `KEEP_CORRELATION_ENABLED` | `true` | Runs correlation rules |
-| `KEEP_AUDIT_EVENTS_ENABLED` | `true` | Writes activity history |
+| `KEEP_AUDIT_EVENTS_ENABLED` | `true` | Writes activity history, and updates the time of an alert when an exact repeat arrives |
+| `KEEP_CALCULATE_START_FIRING_TIME_ENABLED` | `true` | Works out since when, and how often, an alert has been firing |
 | `KEEP_ALERT_FIELDS_ENABLED` | `true` | Records field names for filters |
 | `KEEP_STORE_RAW_ALERTS` | `false` | Also stores every original message |
 | `KEEP_PULL_DATA_ENABLED` | `true` | Allows pulling |
 | `KEEP_PULL_INTERVAL` | 10080 minutes | Time between pulls |
 | `CONSUMER` | `true` | Runs message consumers |
 | `PUSHER_DISABLED` | `false` | Turns off live updates |
+| `PUSHER_POLLING_INTERVAL` | 15 seconds | Shortest time between browser messages of one type |
 
 ## Traceability
 
@@ -274,6 +286,9 @@ sequenceDiagram
 | Maintenance windows | `keep/api/bl/maintenance_windows_bl.py:48` |
 | Duplicates | `keep/api/alert_deduplicator/alert_deduplicator.py:45`, `:118`, `:260` |
 | Saving | `keep/api/tasks/process_event_task.py:130` |
+| Repeats, and the setting that also stops the time update | `keep/api/tasks/process_event_task.py:158`, `:435` |
+| Steps that don't catch errors | `keep/api/tasks/process_event_task.py:480`, `:498` |
+| `provider_name` | `keep/api/routes/alerts.py:738` |
 | Newest event | `keep/api/core/db.py:5841` |
 | Workflow matching | `keep/workflowmanager/workflowmanager.py:287` |
 | Correlation | `keep/rulesengine/rulesengine.py:58` |
@@ -285,7 +300,7 @@ sequenceDiagram
 | Pulling | `keep/api/routes/preset.py:50`, `keep/api/routes/alerts.py:210` |
 | Consumers | `keep/event_subscriber/event_subscriber.py:52`, `keep/providers/base/base_provider.py:814` |
 
-The limit of 5 attempts is the default of the `arq` library (version 0.26.3, `max_tries`). Keep doesn't set it.
+The limit of 5 attempts is the default of the `arq` library (version 0.26.3, `max_tries`). Keep doesn't set it. The limit of one day comes from `expires_extra_ms` in the same library.
 
 ## Inferred
 
@@ -294,11 +309,11 @@ The limit of 5 attempts is the default of the `arq` library (version 0.26.3, `ma
 
 ## Open questions
 
-Question 2 was tested in part, as described. The rest come from reading the code.
+Questions 1, 2 and 3 were tested by running `process_event` on a temporary SQLite database. The rest come from reading the code.
 
-1. **Should unreadable messages be rejected?** If the body isn't JSON or a form, and the provider class has no parser of its own (only a few do), the raw bytes are accepted with `202`. Processing should then fail, and saving to the failed list should fail too, because bytes can't be stored as JSON (`keep/api/core/dependencies.py:49`, `keep/api/tasks/process_event_task.py:863`). The alert would remain only in the logs.
-2. **Are generic alerts without an `id` ever recognised as repeats?** Keep gives them a random `id`, which is part of the content that is compared. Building the same alert twice without an `id` gave two different hashes, and with an `id` gave the same one. Repeats would be saved as new events, unless a rule ignores `id` (UC-04).
-3. **Can a retry skip workflows and correlation?** With Redis, if a step fails after the alert is saved, such as recording field names, the retry may see the saved alert as a full duplicate. It would then skip workflows and correlation.
+1. **Should unreadable messages be rejected?** If the body isn't JSON or a form, and the provider class has no parser of its own (only a few do), the raw bytes are accepted with `202` (`keep/api/core/dependencies.py:49`). In the test, processing then failed, and the failed list got an entry **without the message**, because the table class drops a value it can't store (`keep/api/tasks/process_event_task.py:863`). The user sees that something failed, but not what was sent.
+2. **Are generic alerts without an `id` ever recognised as repeats?** Keep gives them a random `id`, which is part of the content that is compared. Building the same alert twice without an `id` gave two different hashes, and with an `id` gave the same one. In the test, the same alert sent twice without an `id` was saved twice. A rule that ignores `id` avoids this (UC-04).
+3. **Should a retry skip workflows and correlation?** With Redis, if a step fails after the alert is saved, such as recording field names, the retry sees the saved alert as a full duplicate. In the test, the retry counted as successful, but the alert never reached workflows or correlation. No incident would be raised for it.
 4. **Can messages from a queue be lost?** `_push_alert` logs a rejected request but doesn't report it. The Amazon SQS consumer then deletes the message anyway (`keep/providers/amazonsqs_provider/amazonsqs_provider.py:352`).
 5. **Is it acceptable that an alert disappears if its provider returns nothing?** It is only logged, and isn't added to the failed list (`keep/api/tasks/process_event_task.py:765`).
 6. **Should the last browser message in a burst be sent?** Messages within 15 seconds are dropped, so the newest alerts may not appear until the next event or reload (UC-07).
