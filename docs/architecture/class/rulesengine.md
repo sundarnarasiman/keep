@@ -207,7 +207,7 @@ No calls were found to these:
 |---|---|---|---|
 | [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [Checking an alert](../sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), [finding an incident](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident) | [`RulesEngine`, `IncidentBl`](#diagram-1-rulesengine-and-its-callers), [`Rule`, `Incident`](#diagram-2-rules-and-incidents) | [`rulesengine`](../lld/rulesengine.md) |
 | [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [Incidents by application](../sequence/correlate-alerts.md#diagram-4-incidents-by-application) | [`TopologyProcessor`, `TopologiesService`](#diagram-3-incidents-by-application), in part | Not yet written |
-| [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | Not yet written. The nearest earlier document is the [object model](../04-object-model.md#diagram-7-access-and-saved-views) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | Not yet written |
+| [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | [Where Elasticsearch is used](../sequence/monitor-alerts.md#where-elasticsearch-is-used) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | Not yet written |
 
 "In part" means only the classes that work with `RulesEngine` are covered.
 
