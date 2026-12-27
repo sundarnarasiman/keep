@@ -217,12 +217,12 @@ This shows 8 of the 13 figures. Four others count errors, states and running wor
 
 ## Traceability
 
-**Previous:** [Report on operational performance](../sequence/report-performance.md) · **Next:** Low-level design (not yet written)
+**Previous:** [Report on operational performance](../sequence/report-performance.md) · **Next:** [Low-level design](../lld/dashboard.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [Building and viewing a dashboard](../sequence/report-performance.md#diagram-1-building-and-viewing-a-dashboard) | [`Dashboard`, `TimeStampFilter`](#diagram-1-the-api), [`WidgetData`](#diagram-2-widgets-in-the-web-app) | Not yet written |
-| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [Figures for Prometheus](../sequence/report-performance.md#diagram-3-figures-for-prometheus) | [`core/metrics.py`, `routes/metrics.py`](#diagram-3-figures-for-prometheus) | Not yet written |
+| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [Building and viewing a dashboard](../sequence/report-performance.md#diagram-1-building-and-viewing-a-dashboard) | [`Dashboard`, `TimeStampFilter`](#diagram-1-the-api), [`WidgetData`](#diagram-2-widgets-in-the-web-app) | [`dashboard`](../lld/dashboard.md) |
+| [UC-15](../00-business-use-cases.md#uc-15-report-on-operational-performance) | [Figures for Prometheus](../sequence/report-performance.md#diagram-3-figures-for-prometheus) | [`core/metrics.py`, `routes/metrics.py`](#diagram-3-figures-for-prometheus) | [`dashboard`](../lld/dashboard.md) |
 
 **Described elsewhere:** `IncidentReportsBl` in [Classes: incident](incident.md#diagram-4-the-incident-report), `WorkflowScheduler` and `WorkflowManager` in [Classes: workflowmanager](workflowmanager.md), and `process_event` in [Classes: tasks](tasks.md).
 

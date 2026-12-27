@@ -170,7 +170,7 @@ The example setup with Prometheus and Grafana is started with `--profile grafana
 | `KEEP_DASHBOARDS` | Not set | Dashboards created at startup |
 | `KEEP_NO_AUTH_METRICS` | `false` | Opens `/metrics/processing` without an API key |
 | `KEEP_METRICS` | `true` | Counts web requests as well |
-| `PROMETHEUS_MULTIPROC_DIR` | `/tmp/prometheus` | Where the processes share their counters |
+| `PROMETHEUS_MULTIPROC_DIR` | Not set | Where the processes share their counters. [Without it](../lld/dashboard.md#configuration), `/metrics/processing` fails |
 
 ## Traceability
 
