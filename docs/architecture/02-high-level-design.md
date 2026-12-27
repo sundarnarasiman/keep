@@ -1,6 +1,6 @@
 # Keep high-level design
 
-> Reverse engineered from commit `dd7e2361` on 2026-12-26. Checked again against commit `later` on 2026-12-27.
+> Reverse engineered from commit `dd7e2361` on 2026-12-26. Checked again against commit `2a99dee9` on 2026-12-27.
 
 ## Summary
 
