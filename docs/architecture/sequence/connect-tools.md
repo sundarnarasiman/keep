@@ -1,6 +1,6 @@
 # Sequence: connect a tool
 
-> Reverse engineered from commit `abab52c3` on 2026-12-26. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `abab52c3` on 2026-12-26. Checked again against commit `a09e1a89` on 2026-12-28.
 
 ## Summary
 

@@ -1,6 +1,6 @@
 # Sequence: manage an incident to resolution
 
-> Reverse engineered from commit `eaadf841` on 2026-12-26.
+> Reverse engineered from commit `eaadf841` on 2026-12-26. Checked again against commit `a09e1a89` on 2026-12-27.
 
 ## Summary
 
@@ -9,7 +9,7 @@ This describes what happens when a person works on an incident: opening it, taki
 **Preconditions**
 
 - The incident exists: raised by a [rule or application](correlate-alerts.md), imported, or created by a user.
-- The user has `read:incident` to view it and `write:incident` to change it.
+- The user has `read:incident` to view it and `write:incident` to change it. Its alerts and workflow runs need `read:incidents`, and the incident list needs `read:alert`. The built-in roles Admin and NOC can read all of these.
 - The AI assistant needs `OPEN_AI_API_KEY` or `OPENAI_API_KEY` in the web app.
 
 In the diagrams, an open arrow (`-)`) means the sender doesn't wait for an answer. "Database" stands for the functions in `keep/api/core/db.py`.
@@ -112,10 +112,10 @@ sequenceDiagram
         API-->>User: 400
     end
     loop Each source incident
-        DB->>DB: mark as merged, with who and when
-        DB->>DB: unlink its alerts, then link them to the destination
+        DB->>DB: mark as merged, unlink its alerts, commit
+        DB->>DB: link the alerts to the destination, commit
         opt Database error
-            DB->>DB: undo, add to the failed list
+            DB->>DB: undo only what isn't committed, add to the failed list
         end
     end
     alt All merged
@@ -180,15 +180,20 @@ The conversation is kept in the browser's local storage, not in Keep's database.
 | Add or remove alerts, split | No | `updated` | Yes |
 | Merge | **No** | **No** | **No** |
 | Delete | No | `deleted` | Yes |
-| Add extra fields (enrich) | Yes | No | Yes |
+| Set the status to `deleted` through the API | Yes | `updated`, not `deleted` | **No** |
+| Confirm a suggested incident | No | No | No |
+| Add or remove extra fields (enrich, unenrich) | Yes | No | Yes |
 
 The browser of the person making the change reloads its own data after most of these actions.
+
+Confirming [fails with an error today](../04-object-model.md#open-questions), so its row comes from reading the code.
 
 ## Walkthrough
 
 ### Status
 
-- **Alerts follow the incident only for `resolved` and `acknowledged`.** Setting an incident back to `firing` doesn't change its alerts.
+- **Alerts follow the incident only for `resolved` and `acknowledged`.** Setting an incident back to `firing` doesn't change its alerts. In the test, they stayed `resolved`.
+- **Whoever changes the status becomes the owner,** even if someone else owned the incident.
 - **The change to the alerts is temporary.** The next event for an alert removes it, as described in the [object model](../04-object-model.md#alert).
 - **It isn't one transaction.** The alerts are saved first. If the second save fails, the alerts are resolved but the incident isn't.
 - **Alert workflows don't run** for the alerts changed this way. Only incident workflows do.
@@ -203,11 +208,20 @@ The browser of the person making the change reloads its own data after most of t
 
 - The source incidents stay in the database, with the status `merged` and a link to the destination.
 - The alert count, severity, services and sources of the destination are recalculated.
+- **A merge that fails halfway loses the alerts.** The source is already marked as merged and its alerts are unlinked before they are linked to the destination. In a test where the linking failed, the source was `merged` with no alerts, and the destination didn't have them either. The alerts themselves still exist, but belong to no incident.
+
+### Splitting
+
+- **Splitting an incident into itself removes the chosen alerts from it.** The web app doesn't offer this, but the API accepts it.
+
+### Comments
+
+- The comment is saved before other browsers are told. If soketi can't be reached, the user gets an error **although the comment was saved**, and may send it again. The other actions only log this problem.
 
 ### Summaries
 
 - Users can write a summary, or have the AI assistant create one in the web app.
-- A background job for summaries is queued only when `EE_ENABLED` and `REDIS` are on and the incident has more than 5 alerts.
+- A background job for summaries is queued only when `EE_ENABLED` and `REDIS` are on and the incident has more than 5 alerts (`MIN_INCIDENT_ALERTS_FOR_SUMMARY_GENERATION`) and no summary by a user. No function that does this job [was found](../lld/incident.md#open-questions).
 
 ## Traceability
 
@@ -232,6 +246,9 @@ The browser of the person making the change reloads its own data after most of t
 | Severity | `keep/api/routes/incidents.py:868`, `keep/api/core/db.py:5134` |
 | Comment and mentions | `keep/api/routes/incidents.py:896` |
 | Merge | `keep/api/routes/incidents.py:499`, `keep/api/core/db.py:4930` |
+| Removing alerts, saved separately | `keep/api/core/db.py:4762` |
+| Telling browsers about a comment | `keep/api/routes/incidents.py:936` |
+| Confirm, enrich, unenrich | `keep/api/routes/incidents.py:1025`, `:1054`, `:1105` |
 | Split | `keep/api/routes/incidents.py:464` |
 | Events after a change | `keep/api/bl/incidents_bl.py:319`, `:377` |
 | Editing in the database | `keep/api/core/db.py:4241` |
@@ -249,15 +266,15 @@ The browser of the person making the change reloads its own data after most of t
 
 ## Open questions
 
-Questions 1 and 2 were tested by running the functions involved, using a temporary SQLite database. The rest come from reading the code.
+Questions 1 and 2, and the test results above, come from running the functions involved with a temporary SQLite database. The rest come from reading the code.
 
 1. **Should an edit clear fields that weren't sent?** Editing an incident resets the user's summary and the link to a past incident if the request leaves them out (`keep/api/core/db.py:4277`, `:4285`). In the test, changing only the name removed both.
    - The web app's edit form sends both fields, so it isn't affected.
    - The web app's "generate summary" action sends only the summary. In the test, that replaced the user's own summary with the AI text and removed the link.
    - Sending a severity through the same request stored the word `high` in a number column. MySQL and PostgreSQL would probably reject it. The web app uses a separate request for severity.
-2. **What should the user see if some incidents fail to merge?** The code tries to report which ones failed, but builds the error message incorrectly (`keep/api/routes/incidents.py:530`). In the test, this raised a `ValueError`, so the user would get a general server error although some incidents were merged.
+2. **What should the user see if some incidents fail to merge?** The code tries to report which ones failed, but builds the error message incorrectly (`keep/api/routes/incidents.py:530`). In the test, this raised a `ValueError`, so the user would get a general server error although some incidents were merged. The incidents that failed may have [lost their alerts](#merging).
 3. **Should other users see a status change at once?** Unlike the severity request, this one doesn't pass on the live update connection (`keep/api/routes/incidents.py:854`).
 4. **Should comments on a status change be saved?** The request accepts a comment and mentioned users, but both are ignored (`keep/api/routes/incidents.py:856`). The web app doesn't send them today.
 5. **Should merging be recorded and announced?** It leaves no activity entry, starts no workflows and refreshes no other browsers.
 6. **Can a split leave alerts in both incidents?** They are added to the new incident before being removed from the old one, in separate saves (`keep/api/routes/incidents.py:483`).
-7. **Is search kept up to date when an incident's status changes its alerts?** The new alert status is saved in the database, but no update to Elasticsearch was found in this path. This matters only when Elasticsearch is turned on.
+7. **Is search kept up to date when an incident's status changes its alerts?** The new alert status is saved in the database, but `EnrichmentsBl.batch_enrich` doesn't update Elasticsearch (`keep/api/bl/enrichments_bl.py:672`). This matters only when Elasticsearch is turned on.

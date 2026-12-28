@@ -153,6 +153,8 @@ Together with `workflow_id`, these three must be unique.
 2. Try to create a run with the next number. If the database rejects it, another process has it.
 3. If that other run has been `in_progress` for over 60 minutes, mark it `timeout` and create the next one.
 
+The database rejects it only within the same 2-minute period. **A slow timed workflow is therefore started again in every new period,** and step 3 only applies once a run has lasted over an hour. See [Preventing double runs](../sequence/run-workflows.md#preventing-double-runs).
+
 ### Intervals (`Parser.parse_interval`)
 
 Accepts a number of seconds, or text ending in `m`, `h` or `d`. Anything else, including `30s`, raises `ValueError`.
