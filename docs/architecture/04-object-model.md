@@ -523,6 +523,7 @@ stateDiagram-v2
     acknowledged --> deleted : user
     resolved --> deleted : user
     deleted --> firing : imported again
+    merged --> firing : imported again
     deleted --> resolved : user resolves its last open alert
 ```
 
@@ -536,7 +537,7 @@ stateDiagram-v2
 - **When a user resolves an alert,** only `all_resolved` is checked. The other two are checked when a new event arrives.
 - **Rule incidents don't reopen by themselves.** If the incident is resolved, merged or deleted, or its newest alert is older than the rule's `timeframe`, the next firing alert creates a new incident, linked through `same_incident_in_the_past_id`.
 - **Application incidents can reopen.** `TopologyProcessor` sets a resolved incident back to `firing` when its alerts return. It counts suppressed alerts as resolved. This happens only with `all_resolved`, the default. A merged incident [stays the application's incident](class/topologies.md#topologyprocessor), so from reading the code it can also change from `merged` to `resolved`.
-- **Deleted incidents can come back.** Importing the incident again [sets it to the tool's status](sequence/import-incidents.md#what-an-import-does-to-work-done-in-keep), and resolving its last open alert sets it to `resolved` (open question 2).
+- **Deleted and merged incidents can come back.** Importing the incident again [sets it to the tool's status](sequence/import-incidents.md#what-an-import-does-to-work-done-in-keep), and resolving its last open alert sets it to `resolved` (open question 2).
 - **`end_time`** is set when a user resolves the incident, not when it resolves by itself.
 
 Two more fields decide whether an incident is shown:

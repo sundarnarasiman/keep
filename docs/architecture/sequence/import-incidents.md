@@ -1,10 +1,10 @@
 # Sequence: import incidents from other tools
 
-> Reverse engineered from commit `7f673819` on 2026-12-27.
+> Reverse engineered from commit `7f673819` on 2026-12-27. Checked again against commit `3c62efdb` on 2026-12-28.
 
 ## Summary
 
-This describes how incidents from PagerDuty, ServiceNow and Grafana Incident get into Keep ([UC-03](../00-business-use-cases.md#uc-03-import-incidents-from-other-tools)). A tool can send an incident at once (only PagerDuty is set up for this), or Keep pulls all of them, once a week by default. Both ways end in `process_incident`, which updates the incident if Keep already has it, and creates it otherwise. The tool is always right: **each import overwrites what people changed in Keep**, and brings back incidents they deleted. The ID of an imported incident is calculated from its number in the tool, so incidents with the same number get mixed up.
+This describes how incidents from PagerDuty, ServiceNow and Grafana Incident get into Keep ([UC-03](../00-business-use-cases.md#uc-03-import-incidents-from-other-tools)). A tool can send an incident at once (only PagerDuty is set up for this), or Keep pulls all of them, once a week by default. Both ways end in `process_incident`, which updates the incident if Keep already has it, and creates it otherwise. The tool is always right: **each import overwrites what people changed in Keep**, and brings back incidents they deleted or merged. The ID of an imported incident is calculated from its number in the tool, so incidents with the same number get mixed up.
 
 **Preconditions**
 
@@ -60,14 +60,24 @@ sequenceDiagram
             opt PagerDuty
                 Prov->>Tool: read the alerts of each incident
             end
-            Prov-->>Pull: list of IncidentDto
-            Pull->>PI: process_incident, with the whole list
+            alt Something fails, even for one PagerDuty incident
+                Pull->>Pull: log the error, save no incidents. See open question 7
+            else
+                Prov-->>Pull: list of IncidentDto
+                Pull->>PI: process_incident, with the whole list
+            end
         end
         Pull->>Pull: service map, then the alerts from the second step
     end
 ```
 
-What starts a pull, and how often, is described in [Receive an alert](receive-alerts.md). If reading the incidents fails, the error is logged, and the next try is a week later.
+What starts a pull, and how often, is described in [Receive an alert](receive-alerts.md). If reading the incidents fails, the error is logged, and the next try is a week later. What is saved until then depends on the tool:
+
+| Tool | If a request fails |
+|---|---|
+| PagerDuty | On a later page of the list, the pages read before are kept. In all other cases, nothing is saved |
+| ServiceNow | The incidents read before are kept. If the first request fails, it looks like "no incidents" |
+| Grafana Incident | Nothing is saved |
 
 ## Diagram 3: Saving an incident
 
@@ -109,7 +119,7 @@ sequenceDiagram
     end
 ```
 
-Browsers aren't told about any of this, because `process_incident` creates `IncidentBl` without the live update connection. Users see imported incidents after the next reload.
+Browsers aren't told about imported incidents, because `process_incident` creates `IncidentBl` without the live update connection. Users see them after the next reload. For alerts that come with a PagerDuty incident, `process_event` does send its usual `poll-alerts` message.
 
 ## Walkthrough
 
@@ -123,10 +133,12 @@ Browsers aren't told about any of this, because `process_incident` creates `Inci
 | Name in Keep | `PD-<title>-<id>` | `SN-<title>-<number>` | **None** |
 | Severity | From the urgency, or else the priority | From the impact | From the severity |
 | Alert count shown | As PagerDuty says, 0 if missing | Always 0 | The number of **all** pulled incidents |
+| Creation time | From the tool | From the tool | **The time of the last import** |
 | End time | No | Yes | Yes |
 | Person in charge | No | Yes | No |
 
 - **Grafana incidents have no name**, because the title is put in a field that isn't saved. They all look alike in the list.
+- **The creation time of Grafana incidents moves with every import,** because the tool's time is also put in a field that isn't saved. In the test, importing the same incident twice gave two different times. On the [dashboard](report-performance.md#the-same-measure-calculated-differently), these incidents therefore appear at the time of the last import, and the report's "time to detect" becomes far too long.
 - Without an end time, PagerDuty incidents are missing from the [time to resolve](report-performance.md#the-same-measure-calculated-differently).
 - For PagerDuty, one pull makes a request for each incident. In my test, 1,000 waiting incidents led to 303 requests.
 - With a routing key only, nothing is pulled from PagerDuty.
@@ -153,6 +165,9 @@ In the test, a user changed an imported ServiceNow incident, which was then impo
 | Number of alerts | 0, although 2 linked alerts are still there |
 | Person in charge | Kept if the tool names nobody, otherwise overwritten |
 | Deleted incident | **`firing` again** |
+| Merged incident | **`firing` and visible again.** It still points to the incident it was merged into |
+| Severity marked as set by hand | The mark is removed |
+| End time | Kept if the tool has none, so an incident that was opened again in the tool keeps its old end time (from reading the code) |
 
 ### Settings that change this flow
 
@@ -184,11 +199,12 @@ Related flows: [Receive an alert](receive-alerts.md) for the alerts, and [Run wo
 | Pulling | `keep/api/routes/preset.py:50`, `:108`, `:124` |
 | Interval | `keep/api/consts.py:9` |
 | `BaseIncidentProvider` | `keep/providers/base/base_provider.py:933` |
-| PagerDuty | `keep/providers/pagerduty_provider/pagerduty_provider.py:628`, `:949`, `:1113`, `:1147`, `:1162` |
-| ServiceNow | `keep/providers/servicenow_provider/servicenow_provider.py:338`, `:344`, `:382` |
-| Grafana Incident | `keep/providers/grafana_incident_provider/grafana_incident_provider.py:133`, `:147`, `:238` |
+| PagerDuty | `keep/providers/pagerduty_provider/pagerduty_provider.py:628`, `:949`, `:977`, `:1113`, `:1147`, `:1162` |
+| ServiceNow | `keep/providers/servicenow_provider/servicenow_provider.py:320`, `:338`, `:344`, `:382` |
+| Grafana Incident | `keep/providers/grafana_incident_provider/grafana_incident_provider.py:133`, `:147`, `:196`, `:238`, `:250` |
 | Setting up PagerDuty | `keep/providers/providers_service.py:443` |
-| Overwriting | `keep/api/core/db.py:4261`, `:4277`, `:4285` |
+| Overwriting | `keep/api/core/db.py:4261`, `:4277`, `:4285`, `keep/api/models/incident.py:228` |
+| Live update for alerts | `keep/api/tasks/process_incident_task.py:97`, `keep/api/tasks/process_event_task.py:673` |
 | Finding by fingerprint | `keep/api/core/db.py:4293` |
 | Workflow events | `keep/api/bl/incidents_bl.py:114`, `:388` |
 | Existing tests | `tests/test_pagerduty_provider.py`, `tests/test_servicenow_provider.py`, for turning tool data into `IncidentDto`. None found for the request, `process_incident` or Grafana Incident |
@@ -197,11 +213,12 @@ Related flows: [Receive an alert](receive-alerts.md) for the alerts, and [Run wo
 
 - **"All look alike in the list"** comes from the missing name in the database. The web app wasn't run.
 - **ServiceNow "must be set up by hand"**: the request accepts ServiceNow data, but no code sets it up.
+- **Names from ServiceNow.** By default, ServiceNow sends people and groups as internal IDs, and Keep doesn't ask for names. The person in charge and the service are therefore probably shown as IDs. This comes from general knowledge of ServiceNow.
 - **How real tools answer** wasn't checked. Made-up data and stand-ins took their place.
 
 ## Open questions
 
-Questions 1 to 6 were tested by running the project's code on a temporary SQLite database.
+Questions 1 to 7 were tested by running the project's code on a temporary SQLite database.
 
 1. **Should an import overwrite people's work?** (UC-03, UC-11) See [the table](#what-an-import-does-to-work-done-in-keep). `update_incident_from_dto_by_id` takes every field from the tool, and always empties the summary if the tool has none (`keep/api/core/db.py:4285`).
 2. **Should incidents with the same number be kept apart?** (UC-03) The ID is made from the number alone (`keep/providers/servicenow_provider/servicenow_provider.py:338`), and must be unique in the whole database.
@@ -213,5 +230,8 @@ Questions 1 to 6 were tested by running the project's code on a temporary SQLite
 5. **Should one faulty incident stop the others?** (UC-03) One `try` covers the whole list. In the test, the second of three failed, and the third wasn't saved.
 6. **Are these smaller points intended?** (UC-03)
    - Setting `KEEP_PAGERDUTY_MAX_ITERATIONS` stops pulling with a `TypeError`, because the value stays text (`keep/providers/pagerduty_provider/pagerduty_provider.py:949`).
-   - The request fails with a server error for tools without incidents, for Grafana Incident, and for data in another form.
+   - The request fails with a server error for tools without incidents, for Grafana Incident, and for PagerDuty data in another form. ServiceNow data in another form is answered with 202, and nothing is saved.
    - Every new or updated incident logs the error "Tenant ID is not set in incident", which has no effect.
+7. **Should one PagerDuty incident be able to stop the whole pull?** (UC-03) The incidents are saved only after all of them have been read (`keep/providers/pagerduty_provider/pagerduty_provider.py:1120`).
+   - In the test, reading the alerts of the second of three incidents failed, and none of the three was returned. An incident without a title had the same effect, through an `AttributeError`.
+   - With 300 incidents and as many requests, a single failure is enough. The next try is a week later by default.
