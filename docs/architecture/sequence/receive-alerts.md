@@ -206,12 +206,13 @@ sequenceDiagram
 
 - The fingerprint is set by the provider class, then replaced if there is a custom deduplication rule, then replaced again if the request contains a `fingerprint` parameter.
 - A **full duplicate** has the same content as the last saved event, ignoring `lastReceived` by default. It only updates the time on the existing alert, and doesn't start workflows or correlation. With `KEEP_AUDIT_EVENTS_ENABLED=false`, the time isn't updated either.
+- **A rule that ignores a field inside another can lose a delivery,** if an alert doesn't have that field. See the [low-level design](../lld/tasks.md#open-questions), question 6.
 - A **partial duplicate** has the same fingerprint but different content. It is saved as a new event.
 - **Repeats inside one message aren't recognised.** Alerts are compared only with what was saved before the message. In a test, the same alert twice in one message was saved twice, and both copies went on to workflows.
 
 ### Saving
 
-- **Saving isn't one transaction.** Each alert is committed on its own, and `lastalert` is updated in a second commit. A failure part of the way through leaves the earlier steps in place.
+- **Saving isn't one transaction.** Each alert is committed on its own, and `lastalert` is updated in a second commit. A failure part of the way through leaves the earlier steps in place. Some database conflicts in the second commit aren't reported, and the previous alert stays the current one. See the [low-level design](../lld/tasks.md#open-questions), question 7.
 - **The order of saving is protected, not the order in the tool.** `set_last_alert` locks the row and ignores an event that Keep created earlier than the current one. It doesn't look at `lastReceived`, the tool's own time. In a test, an event from 1 January that arrived after one from 5 January became the current state of the alert.
 - **Rules that fail don't stop the alert.** Errors in extraction, mapping and resolving incidents are logged only.
 
