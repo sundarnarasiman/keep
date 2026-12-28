@@ -1,6 +1,6 @@
 # Classes: providers
 
-> Reverse engineered from commit `36f80f76` on 2026-12-27.
+> Reverse engineered from commit `36f80f76` on 2026-12-27. Checked again against commit `77922058` on 2026-12-28.
 
 ## Summary
 
@@ -48,6 +48,7 @@ classDiagram
     ProvidersService ..> EventSubscriber : starts and stops readers
     ProvidersFactory ..> BaseProvider : finds and creates
     ProvidersFactory ..> SecretManagerFactory : reads credentials
+    EventSubscriber ..> ProvidersFactory : loads readers at startup
     EventSubscriber "1" o-- "0..*" BaseProvider : consumers
     BaseProvider --> ContextManager : tenant and run state
     Step --> BaseProvider : query or notify
@@ -241,7 +242,7 @@ There are six secret managers. The others are `GcpSecretManager`, `AwsSecretMana
 
 - The settings class is found the same way, by adding `AuthConfig`. It is optional.
 - All 126 directories have the class name this rule expects. A 127th directory, `microsoft-planner-provider`, uses hyphens, so it is never loaded. `planner_provider` is the one in use.
-- `get_all_providers` leaves out `mock`, `file` and `github_workflows`, and keeps its result for the life of the process.
+- `get_all_providers` leaves out `mock`, `file` and `github_workflows`, and keeps its result for the life of the process. It describes one class for each directory, so `auth0.logs` and `github.stars` aren't in the list.
 
 ### Public and internal methods
 
@@ -252,7 +253,7 @@ Callers use the public method, and each tool overrides the internal one. The pub
 | `query` | `_query` | Records the result, adds details to the alert if asked | 63 |
 | `notify` | `_notify` | The same, and also for incidents | 52 |
 | `get_alerts` | `_get_alerts` | Sets the provider ID and type, applies custom deduplication rules | 24 |
-| `format_alert` | `_format_alert` | The same | 41 |
+| `format_alert` | `_format_alert` | Loads the connected provider first, then the same | 41 |
 | `get_incidents` | `_get_incidents` | None | 3 |
 | `format_incident` | `_format_incident` | Loads the connected provider | 2 |
 
@@ -270,8 +271,9 @@ Callers use the public method, and each tool overrides the internal one. The pub
 | Can be pulled | It defines `_get_alerts`, or inherits from `BaseTopologyProvider` or `BaseIncidentProvider` |
 | Reads a message queue | `start_consume` isn't the one from `BaseProvider` |
 | Has a health report | `HAS_HEALTH_CHECK` is true |
+| Offers actions | `PROVIDER_METHODS` lists them, and the class itself defines **every one** of them |
 
-**"The class itself" matters.** Methods inherited from another tool class don't count. This affects anyone who creates a tool by extending an existing one.
+**"The class itself" matters.** Inherited methods don't count. This affects anyone who creates a tool by extending an existing one. It already affects ServiceNow: one of its three actions is inherited, so [none of them is offered](#open-questions).
 
 ### The three base classes
 
@@ -289,13 +291,14 @@ PagerDuty and ServiceNow use both the topology and the incident class, so the ro
 - `BaseProvider.__init__` calls `validate_config`, so **bad settings stop the object from being created.** `validate_config` runs before `provider_type` is set.
 - `ProviderConfig` replaces a setting that is entirely `{{ env.NAME }}` with that environment variable. Text around the braces turns this off.
 - `ProvidersFactory.get_provider` compares the settings before and after creation, and saves them again if they changed. This keeps renewed sign-in tokens.
+- To avoid the encoding described in [question 2](#open-questions), three braces work: in the test, `{{{ env.NAME }}}` kept the value unchanged.
 - Any `TypeError` while creating the object is reported as a configuration problem, even if the cause is a fault in the tool's code.
 
 ### Shared state
 
 - `ProvidersService` and `ProvidersFactory` have only static methods, and are never created as objects.
-- `ProvidersFactory` keeps two lists in memory, one of all tools and one of default deduplication rules. Each process has its own.
-- `EventSubscriber` is one per process. Creating it isn't protected by a lock.
+- `ProvidersFactory` keeps two lists in memory, one of all tools and one of default deduplication rules. Each process has its own. If the file `providers_cache.json` exists, the first list is read from it instead of from the tool classes. The Docker startup script (`keep/entrypoint.sh`) writes this file again at every start.
+- `EventSubscriber` is one per process. Creating it isn't protected by a lock. `remove_consumer` stops a reader, but leaves it in `consumers`.
 
 ### Dependencies in both directions
 
@@ -337,6 +340,8 @@ No calls were found to these:
 | Finding a class by name | `keep/providers/providers_factory.py:64` |
 | Creating a tool, saving changed settings | `keep/providers/providers_factory.py:94`, `:131` |
 | Working out abilities | `keep/providers/providers_factory.py:253`, `:317` |
+| Listing actions | `keep/providers/providers_factory.py:212`, `:403` |
+| List read from a file | `keep/providers/providers_factory.py:266` |
 | `BaseProvider` | `keep/providers/base/base_provider.py:47` |
 | Creation and type name | `keep/providers/base/base_provider.py:82`, `:135` |
 | Queue readers | `keep/providers/base/base_provider.py:806`, `:814` |
@@ -350,7 +355,7 @@ No calls were found to these:
 | `EventSubscriber` | `keep/event_subscriber/event_subscriber.py:8` |
 | `SlackProvider`, `KafkaProvider` | `keep/providers/slack_provider/slack_provider.py:43`, `keep/providers/kafka_provider/kafka_provider.py:97` |
 | `DatadogProvider`, `PagerdutyProvider` | `keep/providers/datadog_provider/datadog_provider.py:182`, `keep/providers/pagerduty_provider/pagerduty_provider.py:71` |
-| Existing tests | `tests/test_provider_factory.py`, `tests/test_providers_api.py`, `tests/test_provider_validation_fields.py`, `tests/providers/` |
+| Existing tests | `tests/test_provider_factory.py`, `tests/test_providers_api.py`, `tests/test_provider_validation_fields.py`, `tests/test_get_alerts_custom_dedup.py`, `tests/test_providers_yaml_provisioning.py`, `tests/test_provisioning.py`, `tests/test_secretmanager.py`, `tests/providers/` |
 
 The numbers of classes and overrides come from a script that read every Python file in `keep/providers`.
 
@@ -361,14 +366,15 @@ The numbers of classes and overrides come from a script that read every Python f
 
 ## Open questions
 
-The behaviour in questions 1 to 5 was tested by running the real base classes and factory, with stand-ins for the database and secret store. More questions about this flow are in [Connect a tool](../sequence/connect-tools.md#open-questions).
+The behaviour in questions 1 to 5 and 7 was tested by running the real base classes and factory, with stand-ins or a temporary SQLite database. More questions about this flow are in [Connect a tool](../sequence/connect-tools.md#open-questions).
 
 1. **Which values should a tool's settings be able to use?** (UC-01) Settings can refer to environment variables (`keep/providers/models/provider_config.py:57`). Give `write:providers` only to people you trust. This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
-2. **Should special characters survive in environment values?** (UC-01, UC-13) Filling in environment variables also encodes text for web pages: `p&ss` became `p&amp;ss`. A password containing `&`, `<`, `>` or `"` would therefore be wrong, and the tool would reject it. The example workflows pass passwords this way.
+2. **Should special characters survive in environment values?** (UC-01, UC-13) Filling in environment variables also encodes text for web pages: `p&ss` became `p&amp;ss`. A password containing `&`, `<`, `>` or `"` would therefore be wrong, and the tool would reject it. The example workflows pass passwords this way. Three braces avoid it, as described [above](#creating-a-tool-object).
 3. **Should custom deduplication rules work for LibreNMS and Site24x7 when alerts are pulled?** (UC-02, UC-04)
    - `_extract_type` works out the type from the class name, and gets `libre.nms` and `site24.x7` instead of `libre_nms` and `site24x7` (`keep/providers/base/base_provider.py:135`). In the test, the rule wasn't found.
-   - `process_event` applies the rule again with the right name, but then puts the old fingerprint back (`keep/api/tasks/process_event_task.py:107`). This last step was only read, not run.
+   - `process_event` applies the rule again with the right name, but then puts the old fingerprint back (`keep/api/tasks/process_event_task.py:107`). In a second test, the alert was saved with the old fingerprint. Without a given fingerprint, the rule worked.
    - Six more tools with an underscore in their type get a wrong name too, but they don't pull alerts.
 4. **Is the health report finished?** Nothing calls it. In the test it failed for a tool without `get_alerts_configuration`, and only Datadog and Grafana have that method, of the 11 classes that use the mixin. It also always reports 0 unused rules.
 5. **Should queue messages that aren't JSON be reported?** (UC-02) `_push_alert` fails with an `UnboundLocalError` on plain text, because of a mistake in the error handling (`keep/providers/base/base_provider.py:826`). `KafkaProvider` catches it and logs only "Error pushing alert to API", so the message is lost without the reason.
 6. **Can `microsoft-planner-provider` be deleted?** It looks like an old copy of `planner_provider`.
+7. **Should ServiceNow offer its actions?** (UC-08) It declares three: `get_incidents`, `get_incident_activities` and `add_incident_activity` (`keep/providers/servicenow_provider/servicenow_provider.py:121`). `get_incidents` is inherited from `BaseIncidentProvider`, so reading its parameters fails (`keep/providers/providers_factory.py:217`). `get_all_providers` then leaves out all three, with only a warning in the log.

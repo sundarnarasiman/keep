@@ -229,7 +229,7 @@ When all alerts of an incident are resolved, the incident is closed, but only if
 ## Inferred
 
 - **What users see in the web app** comes from reading its code, except the windows for notes, dismissing and tickets, which were run in a simulated browser with a stand-in for the API.
-- **"Eleven tools"** in open question 7 is the number of providers that define a `ProviderMethod`.
+- **"Eleven tools"** in open question 7 is the number of providers whose actions appear in the web app. Twelve define a `ProviderMethod`, but [those of ServiceNow are left out](../class/providers.md#open-questions).
 
 ## Open questions
 
