@@ -1,6 +1,6 @@
 # Sequence: take ownership of and act on alerts
 
-> Reverse engineered from commit `436c9d04` on 2026-12-27. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `436c9d04` on 2026-12-27. Checked again against commit `18939e2b` on 2026-12-28.
 
 ## Summary
 
