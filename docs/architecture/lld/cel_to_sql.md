@@ -1,6 +1,6 @@
 # Low-level design: cel_to_sql
 
-> Reverse engineered from commit `52bcd1b2` on 2026-12-27. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `52bcd1b2` on 2026-12-27. Checked again against commit `657b8345` on 2026-12-28.
 
 ## Summary
 

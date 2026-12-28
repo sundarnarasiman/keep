@@ -1,10 +1,10 @@
 # Low-level design: identitymanager
 
-> Reverse engineered from commit `9666b720` on 2026-12-27.
+> Reverse engineered from commit `9666b720` on 2026-12-27. Checked again against commit `657b8345` on 2026-12-28.
 
 ## Summary
 
-This is the guide for changing the code that decides who may use Keep: `keep/identitymanager`, and its enterprise part `ee/identitymanager`. It covers how a request is checked step by step, how each login method finds the role, which settings exist, what happens when something fails, and how to add a login method. The most important things to know are that each route has its own checker with its own memory, that some yes-or-no settings are switched **on** by the word `false`, and that several Keycloak functions find things by name.
+This is the guide for changing the code that decides who may use Keep: `keep/identitymanager`, and its enterprise part `ee/identitymanager`. It covers how a request is checked step by step, how each login method finds the role, which settings exist, what happens when something fails, and how to add a login method. The most important things to know are that each route has its own checker with its own memory, that some yes-or-no settings are switched **on** by the word `false`, that some login services must be reachable when Keep starts, and that several Keycloak functions find things by name.
 
 Read these first:
 
@@ -143,6 +143,8 @@ In the test, deleting `ann@b.c`, who didn't exist, deleted `joann@b.c`.
 
 Roles, rules ("policies") and permissions are linked by names such as `Permission for <role>`. Renaming a role in Keycloak breaks this link.
 
+Changing a group uses the name in the request's body. The name in the address is ignored (`keep/api/routes/auth/groups.py:60`), so a group can't be renamed this way: Keep would look for a group with the new name.
+
 ## Data
 
 | What | Where it is kept | For how long |
@@ -159,6 +161,8 @@ Roles, rules ("policies") and permissions are linked by names such as `Permissio
 
 With OIDC, OneLogin, the proxy and Azure AD, the `user` table is only a list for display and assignment. The role is always taken from the token or header. **Azure AD doesn't update the saved role**, so after a change the list shows the old one.
 
+**With Azure AD, the tenant is the Azure tenant ID,** taken from the token. OIDC, OneLogin and the proxy always use the fixed tenant `keep`. See [question 10](#open-questions).
+
 ## Configuration
 
 Settings that are already explained in [the sequence document](../sequence/control-access.md#settings-that-change-this-flow) aren't repeated here.
@@ -168,11 +172,15 @@ Settings that are already explained in [the sequence document](../sequence/contr
 | All | None | `KEEP_IMPERSONATION_USER_HEADER` (`X-KEEP-USER`), `KEEP_IMPERSONATION_ROLE_HEADER` (`X-KEEP-ROLE`), `KEEP_IMPERSONATION_AUTO_PROVISION`, `KEEP_UPDATE_KEY_INTERVAL` |
 | `OAUTH2PROXY` | None | `KEEP_OAUTH2_PROXY_USER_HEADER` (`x-forwarded-email`), `KEEP_OAUTH2_PROXY_ROLE_HEADER` (`x-forwarded-groups`), `KEEP_OAUTH2_PROXY_ADMIN_ROLES`, `_NOC_ROLES`, `_WEBHOOK_ROLES`, `KEEP_OAUTH2_PROXY_AUTO_CREATE_USER` |
 | `OIDC` | `KEEP_OIDC_ISSUER`, `KEEP_OIDC_CLIENT_ID` | `KEEP_OIDC_AUDIENCE`, `KEEP_OIDC_GROUPS_CLAIM` (`groups`), `KEEP_OIDC_ADMIN_ROLES`, `_NOC_ROLES`, `_WEBHOOK_ROLES`, `KEEP_OIDC_JWKS_URL`, `KEEP_OIDC_AUTO_CREATE_USER` |
-| `ONELOGIN` | `ONELOGIN_ISSUER`, `ONELOGIN_CLIENT_ID` | `ONELOGIN_ADMIN_ROLE` (`keep_admin`), `ONELOGIN_NOC_ROLE` (`keep_noc`), `ONELOGIN_WEBHOOK_ROLE` (`keep_webhook`), `ONELOGIN_AUTO_CREATE_USER` |
-| `OKTA` | `OKTA_ISSUER` or `OKTA_JWKS_URL` | `OKTA_AUDIENCE`, `OKTA_CLIENT_ID` |
-| `AUTH0` | `AUTH0_DOMAIN` | `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_DB_NAME` (`keep-users`) |
+| `ONELOGIN` | `ONELOGIN_ISSUER`, `ONELOGIN_CLIENT_ID`, `ONELOGIN_CLIENT_SECRET` | `ONELOGIN_ADMIN_ROLE` (`keep_admin`), `ONELOGIN_NOC_ROLE` (`keep_noc`), `ONELOGIN_WEBHOOK_ROLE` (`keep_webhook`), `ONELOGIN_AUTO_CREATE_USER` |
+| `OKTA` | `OKTA_DOMAIN`, `OKTA_ISSUER`, `OKTA_CLIENT_ID`, `OKTA_CLIENT_SECRET` | `OKTA_AUDIENCE` (the client ID), `OKTA_JWKS_URL` (made from the issuer) |
+| `AUTH0` | `AUTH0_DOMAIN`, and `AUTH0_AUDIENCE` if the tokens name an audience. To manage users: `AUTH0_MANAGEMENT_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | `AUTH0_DB_NAME` (`keep-users`) |
 | `AZUREAD` | `KEEP_AZUREAD_TENANT_ID`, `KEEP_AZUREAD_CLIENT_ID`, `KEEP_AZUREAD_ADMIN_GROUP_ID`, `KEEP_AZUREAD_NOC_GROUP_ID` | None |
 | `KEYCLOAK` | `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET`, and `KEYCLOAK_ADMIN_USER` with `KEYCLOAK_ADMIN_PASSWORD` | `KEYCLOAK_VERIFY_CERT` (`true`), `KEYCLOAK_ROLES_FROM_GROUPS` (`false`), `KEYCLOAK_GROUPS_CLAIM` (`groups`), `KEYCLOAK_GROUPS_CLAIM_ADMIN`, `_NOC`, `_WEBHOOK`, `KEYCLOAK_GROUPS_ORG_PREFIX` (`keep`), `KEYCLOAK_GROUPS_SEPERATOR` (`-`, spelled this way in the code), `KEYCLOAK_ABAC_ENABLED`, `SKIP_KEYCLOAK_ONSTART` |
+
+- **The identity manager checks some of these settings, not only the auth verifier.** Keep creates it at startup, so both classes must be satisfied.
+- **Without `AUTH0_AUDIENCE`,** Keep still starts. In the test, a token with an audience was then refused with "Invalid audience".
+- **An issuer that ends in `/` doesn't work with Okta or OneLogin.** Keep removes the last `/` from the setting, but then compares it with the whole issuer in the token. In the test with Okta, such a token was refused. OIDC compares the issuer as it was written.
 
 ### Settings where `false` means `true`
 
@@ -195,11 +203,12 @@ Setting them to an empty value does switch them off. `OidcAuthVerifier` already 
 | Unknown `AUTH_TYPE` | Keep doesn't start | `NotImplementedError` |
 | A needed package is missing | Keep doesn't start | **The same message**, "not implemented". The real cause is hidden |
 | A required setting is missing | Keep doesn't start | The message names the setting |
+| Azure AD or Keycloak can't be reached at startup | Keep doesn't start | Azure AD's keys are read when the file is loaded, and `KeycloakIdentityManager` signs in when it is created |
 | Unexpected error while checking a token | 401 | Logged |
 | No group with a role: OIDC, Azure AD | 403 | |
 | No group with a role: OneLogin | **401** | The 403 is caught and changed. The web app signs the user out |
 | No fitting group: Keycloak, several organisations | 401 | |
-| Keycloak can't be reached | 401 or 403 | Nobody is let in by mistake |
+| Keycloak can't be reached later | 401 or 403 | Nobody is let in by mistake |
 | Impersonating with an unknown role | 403 | With auto-provisioning, the user is created anyway |
 | Impersonating with auto-provisioning | 401, except with `DB` | Only `DbAuthVerifier` has `_provision_user` |
 
@@ -209,7 +218,7 @@ Setting them to an empty value does switch them off. `OidcAuthVerifier` already 
 
 - **Two first requests at the same time.** With OIDC, OneLogin, Azure AD and the proxy, a request first checks whether the user exists, and then creates them. If two do this together, the second fails. For OIDC, I forced this in a test, and the second request got a 401, although the token was valid.
 - **Work for each request.** With OIDC, one check makes four reads and one write in the database. By reading the code, Keycloak needs two web requests: one for its public key and, with one organisation, one for the decision.
-- **Web requests at startup.** With Auth0, every route reads the same address again: 191 requests for 190 routes in the test, one after the other. The value read by each route isn't used, except the one read when the file is loaded.
+- **Web requests at startup.** With Auth0, every route reads the same address again: 191 requests for 190 routes in the test, one after the other. The value read by each route isn't used, except the one read when the file is loaded. Azure AD makes one request, because its keys are shared.
 - **A new organisation in Keycloak.** Each route has its own list. If one route has created the organisation, another route that doesn't know it yet stores an empty ID, because `create_tenant` returns nothing for a tenant that already exists. In the test, that route then answered 401 each time the organisation was chosen, until a request without a chosen organisation refreshed the list.
 
 ## Extension points
@@ -220,7 +229,7 @@ For `AUTH_TYPE=foo`:
 
 1. Create `keep/identitymanager/identity_managers/foo/` with `__init__.py`, `foo_authverifier.py` and `foo_identitymanager.py`.
 2. In the first file, write `FooAuthVerifier`, based on `AuthVerifierBase`, with `_verify_bearer_token`.
-3. In the second, write `FooIdentityManager`, based on `BaseIdentityManager`, with `get_users`, `create_user`, `delete_user` and `get_auth_verifier`.
+3. In the second, write `FooIdentityManager` (it is created once at startup, and again for each request that manages users), based on `BaseIdentityManager`, with `get_users`, `create_user`, `delete_user` and `get_auth_verifier`.
 4. Add the login to the web app, in `keep-ui/auth.config.ts`.
 5. Add the name to `IdentityManagerTypes`. This isn't needed to make it work, but the list is where people look.
 
@@ -292,9 +301,11 @@ poetry run pytest tests/test_auth.py tests/test_auth_new.py tests/test_oidc_auth
 | Auth0 | `ee/identitymanager/identity_managers/auth0/auth0_authverifier.py:52`, `:71`, `:93` |
 | Azure AD | `ee/identitymanager/identity_managers/azuread/azuread_authverifier.py:92`, `:126`, `:153`, `:304` |
 | Keycloak, organisations | `ee/identitymanager/identity_managers/keycloak/keycloak_authverifier.py:147`, `:183`, `:241`, `:254`, `:301` |
-| Keycloak, checking | `ee/identitymanager/identity_managers/keycloak/keycloak_authverifier.py:56`, `:205`, `:321`, `:348`, `:362` |
+| Keycloak, checking | `ee/identitymanager/identity_managers/keycloak/keycloak_authverifier.py:51`, `:205`, `:321`, `:348`, `:362` |
 | Keycloak, users and groups | `ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:472`, `:492`, `:1128`, `:1169` |
-| Creating a tenant | `keep/api/core/db.py:6035` |
+| Settings checked by the identity managers | `keep/identitymanager/identity_managers/okta/okta_identitymanager.py:28`, `keep/identitymanager/identity_managers/onelogin/onelogin_identitymanager.py:28`, `ee/identitymanager/identity_managers/auth0/auth0_utils.py:7`, `ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:53` |
+| Identity manager created at startup | `keep/api/api.py:337` |
+| Creating a tenant | `keep/api/core/db.py:6035`, `keep/api/config.py:77` |
 | `config()` | `keep/api/core/config.py:9` |
 | Routes for users, groups, roles and permissions | `keep/api/routes/auth/users.py`, `keep/api/routes/auth/groups.py`, `keep/api/routes/auth/roles.py`, `keep/api/routes/auth/permissions.py` |
 | Signing out on 401 | `keep-ui/shared/api/ApiClient.ts:78` |
@@ -307,7 +318,7 @@ poetry run pytest tests/test_auth.py tests/test_auth_new.py tests/test_oidc_auth
 
 ## Open questions
 
-Questions 1 to 8 were tested by running the project's classes on a temporary SQLite database, with made-up tokens and with stand-ins for the login services. More questions are in [Classes](../class/identitymanager.md#open-questions) and in [Control who can access Keep](../sequence/control-access.md#open-questions).
+Questions 1 to 8 were tested, and question 10 in part, by running the project's classes on a temporary SQLite database, with made-up tokens and with stand-ins for the login services. More questions are in [Classes](../class/identitymanager.md#open-questions) and in [Control who can access Keep](../sequence/control-access.md#open-questions).
 
 1. **How well are organisations separated with Keycloak?** (UC-16) This matters only with `KEYCLOAK_ROLES_FROM_GROUPS=true`. This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
 2. **When should CloudWatch messages need a key?** (UC-16, UC-02) Leave `KEEP_CLOUDWATCH_DISABLE_API_KEY` unset unless you need it. This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
@@ -318,3 +329,7 @@ Questions 1 to 8 were tested by running the project's classes on a temporary SQL
 7. **Should a user be created if the rest fails?** (UC-16) With Keycloak, `POST /auth/users` without `groups` creates the user, and then answers with a server error (`ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:472`). Trying again gives "already exists".
 8. **Should new organisations work at once on every route?** (UC-16) See [Concurrency and speed](#concurrency-and-speed). Users may see some pages work and others sign them out.
 9. **Are all parts of a Keycloak token checked?** (UC-16) This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
+10. **Does Azure AD work with a new database?** (UC-16) In the test, the user belonged to the tenant with the Azure tenant ID. From reading the code:
+    - Nothing creates that tenant in the `tenant` table, and `on_starting` doesn't create `keep` for this login method either (`keep/api/config.py:77`). 33 columns in other tables refer to `tenant`, so MySQL and PostgreSQL should refuse to save most data. SQLite doesn't check this. It wasn't tested with MySQL or PostgreSQL.
+    - Tools, workflows and dashboards set up from files belong to `keep`, so users who sign in with Azure AD wouldn't see them.
+11. **Should Keep start when the login service is down?** (UC-16) With Azure AD and Keycloak it doesn't, so a short outage during a restart also stops alerts from being received.
