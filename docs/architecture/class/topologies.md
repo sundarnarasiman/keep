@@ -1,6 +1,6 @@
 # Classes: topologies
 
-> Reverse engineered from commit `924a07d9` on 2026-12-27.
+> Reverse engineered from commit `924a07d9` on 2026-12-27. Checked again against commit `f1b96a83` on 2026-12-28.
 
 ## Summary
 
@@ -209,6 +209,8 @@ classDiagram
 
 - **Each caller passes a session.** Methods that change services or dependencies close it at the end, even though the caller opened it. Methods for applications don't. Using the same session again after a change is therefore risky.
 - **The tenant is checked in different ways** for services, applications and dependencies. See question 2 of the [sequence document](../sequence/map-services.md#open-questions).
+- **Several parameters do less than their names suggest.** `provider_ids` and `environment` are never used, and of several `services` only one is looked up. See [Map services and applications](../sequence/map-services.md#walkthrough).
+- `repository` is saved only by `update_application_by_id`. Both functions that create applications leave it out.
 - `validate_non_manual_exists` answers "is one of these a pulled service of this tenant?".
 - `get_all_topology_data` leaves out services without dependencies, unless `include_empty_deps` is set. Only the map request sets it. `TopologyProcessor` and the AI suggestions don't.
 - **`process_topology` doesn't use this class for services.** It works with the tables directly, so the rules for deleting services exist twice.
@@ -224,11 +226,12 @@ classDiagram
 Every 10 seconds, it goes through all tenants, and for each application looks at the last 1,000 alerts.
 
 - **Every application gets the alerts of all mapped services.** `_process_tenant` checks whether one of the application's own services has an alert. If so, it hands on `services_to_alerts`, which holds the alerts of all services. In the test, "Shop" (`web`, `api`) and "Payments" (`pay`, `bank`) both ended up with the alerts of `web` and `pay`.
+- **The status of the alerts isn't checked.** A resolved alert can also start an incident, see [question 4](../sequence/correlate-alerts.md#open-questions) of the sequence document.
 - **Services without dependencies are ignored.** In the test, an application with one such service never got an incident, although the service had an alert.
 - **A merged incident is still used.** Only deleted ones are skipped. In the test, an incident that had been merged into another stayed the application's incident, so later alerts go there and no new incident is raised.
 - The incident of an application that is deleted stays, and isn't updated any more.
 - `enabled_tenants` is read when Keep starts, and its values are never used: all tenants are checked, also those where it is off.
-- `look_back_window`, `_topology_cache` and `_cache_lock` are never used.
+- `look_back_window`, `_topology_cache` and `_cache_lock` are never used. `_get_topology_based_incidents` and `_check_topology_for_incidents` have no callers.
 - The type of `application` is given as `TopologyServiceApplication`, but it is a `TopologyApplicationDtoOut`.
 - It uses `RulesEngine` only to announce changes, as described in the [rulesengine classes](rulesengine.md#topologyprocessor).
 
@@ -252,6 +255,8 @@ Every 10 seconds, it goes through all tenants, and for each application looks at
 | Tenant checks | `keep/topologies/topologies_service.py:102`, `:432`, `:442` |
 | Leaving out services without dependencies | `keep/topologies/topologies_service.py:180`, `keep/topologies/topology_processor.py:250` |
 | Closing the session | `keep/topologies/topologies_service.py:467` |
+| Unused parameters | `keep/topologies/topologies_service.py:117`, `:132` |
+| Saving `repository` | `keep/topologies/topologies_service.py:227`, `:283`, `:341` |
 | Tables | `keep/api/models/db/topology.py:10`, `:28`, `:39`, `:85` |
 | `unique_together` | `keep/api/models/db/topology.py:82` |
 | Classes for the API | `keep/api/models/db/topology.py:116`, `:135`, `:158`, `:172`, `:194`, `:213`, `:255`, `:272`, `:294` |
@@ -265,7 +270,7 @@ Every 10 seconds, it goes through all tenants, and for each application looks at
 
 ## Inferred
 
-- **"Never used"** is based on searching for the names in `keep` and `tests`.
+- **"Never used"** is based on searching for the names in `keep`, `ee`, `scripts` and `tests`.
 - **"Using the same session again is risky"** follows from the code. No caller does this with a changed service today.
 
 ## Open questions

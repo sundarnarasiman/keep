@@ -156,7 +156,7 @@ The pull request can also create applications that a tool returns separately fro
 
 ### What the filters do
 
-- `services=api` returns `api` and the services that **need** it, not those it needs. Only the first service in the list is used.
+- `services=api` returns `api` and the services that **need** it, not those it needs. Only one service in the list is used: the one the database finds first, whatever their order in the request.
 - `provider_ids` and `environment` are accepted, but ignored.
 
 ### File format
