@@ -1,6 +1,6 @@
 # Classes: dashboard
 
-> Reverse engineered from commit `9705e0d1` on 2026-12-27.
+> Reverse engineered from commit `9705e0d1` on 2026-12-27. Checked again against commit `f3d5eb65` on 2026-12-28.
 
 ## Summary
 
@@ -155,6 +155,9 @@ classDiagram
     class process_event {
         <<function>>
     }
+    class alert_routes {
+        <<module routes/alerts.py>>
+    }
     class WorkflowScheduler
     class WorkflowManager
     class db_functions {
@@ -165,6 +168,7 @@ classDiagram
     }
 
     process_event ..> core_metrics : counts events
+    alert_routes ..> core_metrics : counts running tasks
     WorkflowScheduler ..> core_metrics : counts runs
     WorkflowManager ..> core_metrics : measures duration
     metrics_routes ..> MultiProcessCollector : adds up all processes
@@ -194,12 +198,12 @@ This shows 8 of the 13 figures. Four others count errors, states and running wor
 
 | Type | Field | Extra data |
 |---|---|---|
-| `PRESET` | `preset` | `presetPanelType`, `thresholds`, `customLink`, columns |
+| `PRESET` | `preset` | `presetPanelType`, `thresholds`, `showFiringOnly`, `customLink`, columns |
 | `METRIC` | `metric` | `id` is `mttr`, `apd`, `ipd` or `wpd` |
 | `GENERICS_METRICS` | `genericMetrics` | Only `alert_quality` exists |
 
 - **What is drawn depends on which field is filled in, not on `widgetType`.** If a user changes the type of a widget, the old field stays, so both are drawn, and a metric then no longer gets new figures.
-- **Data is saved together with the layout.** A saved metric widget contains the figures from the moment of saving, and a saved view its whole definition. The page replaces the figures when it opens, and finds the saved view by its ID.
+- **Data is saved together with the layout.** A saved metric widget contains the figures from the moment of saving, and a saved view its whole definition. The page replaces the figures when it opens. It finds the saved view by its ID and uses the view's current filter, not the saved copy. If the view was deleted, [the widget counts all alerts](#open-questions).
 - `countOfLastAlerts` and `presetColumns` are used, but missing from the types.
 
 ### Alert quality
@@ -213,6 +217,7 @@ This shows 8 of the 13 figures. Four others count errors, states and running wor
 
 - The counters are created once for each process. The processes write them to files in `PROMETHEUS_MULTIPROC_DIR`, and `MultiProcessCollector` adds them up.
 - `workflow_execution_step_duration` is never filled in.
+- **With Redis, the two figures for running tasks stay at 0.** They are changed only when the API processes an alert itself (`create_process_event_task`), not by ARQ workers.
 - `get_metrics` doesn't use these counters. It writes its answer as text, line by line, which is why [special characters in names](../sequence/report-performance.md#open-questions) can break it.
 
 ## Traceability
@@ -239,24 +244,27 @@ This shows 8 of the 13 figures. Four others count errors, states and running wor
 | Charts on the providers page | `keep/api/routes/providers.py:90` |
 | Alert quality | `keep/api/core/db.py:5575`, `:5608` |
 | Counters | `keep/api/core/metrics.py:11`, `:64`, `:71` |
-| Where they are filled | `keep/api/tasks/process_event_task.py:696`, `keep/workflowmanager/workflowscheduler.py:206`, `keep/workflowmanager/workflowmanager.py:685` |
+| Where they are filled | `keep/api/routes/alerts.py:518`, `:574`, `keep/api/tasks/process_event_task.py:696`, `keep/workflowmanager/workflowscheduler.py:206`, `keep/workflowmanager/workflowmanager.py:685` |
 | Prometheus requests | `keep/api/routes/metrics.py:43`, `:56` |
 | Widget types | `keep-ui/app/(keep)/dashboard/types.tsx` |
 | Drawing a widget | `keep-ui/app/(keep)/dashboard/GridItem.tsx:43` |
 | New figures for a metric | `keep-ui/app/(keep)/dashboard/GridLayout.tsx:66` |
-| Editing a widget | `keep-ui/app/(keep)/dashboard/WidgetModal.tsx:63` |
+| Editing a widget | `keep-ui/app/(keep)/dashboard/WidgetModal.tsx:63`, `keep-ui/app/(keep)/dashboard/widget-types/preset/preset-widget-form.tsx:51` |
+| Filter of a saved view widget | `keep-ui/app/(keep)/dashboard/widget-types/preset/preset-grid-item.tsx:34`, `keep-ui/app/(keep)/dashboard/widget-types/preset/widget-alert-count-panel.tsx:38` |
 | Existing tests | `tests/test_provisioning.py`, `tests/test_metrics.py`. None found for widgets or the counting functions |
 
 ## Inferred
 
-- **What happens in the web app** comes from reading its code. It wasn't run.
+- **What happens in the web app** comes from reading its code, except for the saved view widget and the form for editing a widget. Those were run in a simulated browser, with stand-ins for the API and for the visual parts.
+- **"Stay at 0"** for the running tasks with Redis comes from reading the code.
 - **"Never read" and "never filled in"** are based on searching for the names.
 
 ## Open questions
 
-Questions 1 and 2 were tested by running the project's functions on a temporary SQLite database. The rest come from reading the code. More questions, including the most important ones, are in the [sequence document](../sequence/report-performance.md#open-questions).
+Questions 1 and 2 were tested by running the project's functions on a temporary SQLite database, and questions 3 and 5 by running the web app's own components. The rest come from reading the code. More questions, including the most important ones, are in the [sequence document](../sequence/report-performance.md#open-questions).
 
 1. **Should a mistake in `KEEP_DASHBOARDS` stop Keep from starting?** (UC-15) An entry without `dashboard_config` raises an error that nothing catches (`keep/api/routes/dashboard.py:60`), while invalid JSON is only logged.
 2. **Should alert quality count each alert once?** (UC-15) Alerts in several incidents, and links that were removed, change the figures (`keep/api/core/db.py:5608`). The percentage of alerts in incidents is therefore too high.
-3. **Should changing a widget's type remove its old content?** (UC-15) The old field stays (`keep-ui/app/(keep)/dashboard/WidgetModal.tsx:63`). Changing a metric widget to a saved view may even fail, because the form expects a saved view to be there already.
+3. **Should changing a widget's type remove its old content?** (UC-15) The old field stays (`keep-ui/app/(keep)/dashboard/WidgetModal.tsx:63`). Changing a metric widget to a saved view doesn't work at all: in the test, the form crashed as soon as the type was chosen, because it expects a saved view to be there already (`keep-ui/app/(keep)/dashboard/widget-types/preset/preset-widget-form.tsx:51`).
 4. **Are private dashboards planned?** (UC-15) The table is prepared for them, but the rest isn't.
+5. **What should a widget show when its saved view was deleted?** (UC-15, UC-07) It then has no filter except the chosen period, so it counts every alert (`keep-ui/app/(keep)/dashboard/widget-types/preset/preset-grid-item.tsx:38`). In the test, both kinds of saved view widget did this, without a warning. The name of the view is missing, but the widget's own name stays, so the wrong number can easily be believed.
