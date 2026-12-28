@@ -214,7 +214,7 @@ poetry run pytest tests/test_rules_engine.py tests/test_rules_api.py tests/test_
 | [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [`RulesEngine`, `IncidentBl`](../class/rulesengine.md#diagram-1-rulesengine-and-its-callers) | [Checking a rule](#diagram-how-one-rule-is-checked-against-one-alert), [algorithms](#algorithms), [concurrency](#concurrency) | `keep/rulesengine`, `keep/api/core/db.py` |
 | [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [`Rule`, `Incident`](../class/rulesengine.md#diagram-2-rules-and-incidents) | [How rules are checked when saved](#how-rules-are-checked-when-saved), [data written](#data-written) | `keep/api/routes/rules.py`, `keep/api/bl/correlation_rules_provisioning.py` |
 
-**Not covered:** `TopologyProcessor` (UC-12) has [its own low-level design](topologies.md). `SearchEngine` (UC-07) is also outside this module, and still needs one.
+**Not covered:** `TopologyProcessor` (UC-12) has [its own low-level design](topologies.md). So does [`SearchEngine`](searchengine.md) (UC-07).
 
 ## Sources
 

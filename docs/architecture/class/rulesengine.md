@@ -223,7 +223,7 @@ No calls were found to these:
 |---|---|---|---|
 | [UC-09](../00-business-use-cases.md#uc-09-correlate-alerts-into-incidents) | [Checking an alert](../sequence/correlate-alerts.md#diagram-1-checking-an-alert-against-the-rules), [finding an incident](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident), [after an alert is saved](../sequence/receive-alerts.md#diagram-3-after-the-alert-is-saved) | [`RulesEngine`, `IncidentBl`](#diagram-1-rulesengine-and-its-callers), [`Rule`, `Incident`](#diagram-2-rules-and-incidents) | [`rulesengine`](../lld/rulesengine.md); [`incident`](../lld/incident.md), in part |
 | [UC-12](../00-business-use-cases.md#uc-12-map-services-and-applications) | [Incidents by application](../sequence/correlate-alerts.md#diagram-4-incidents-by-application) | [`TopologyProcessor`, `TopologiesService`](#diagram-3-incidents-by-application), in part | [`topologies`](../lld/topologies.md) |
-| [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | [Where Elasticsearch is used](../sequence/monitor-alerts.md#where-elasticsearch-is-used) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | Not yet written |
+| [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | [Where Elasticsearch is used](../sequence/monitor-alerts.md#where-elasticsearch-is-used) | [`SearchEngine`, `filter_alerts`](#diagram-1-rulesengine-and-its-callers), in part | [`searchengine`](../lld/searchengine.md) |
 
 "In part" means only the classes that work with `RulesEngine` are covered.
 

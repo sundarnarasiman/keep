@@ -210,7 +210,7 @@ poetry run pytest tests/cel_to_sql tests/test_search_alerts.py --non-integration
 |---|---|---|---|
 | [UC-07](../00-business-use-cases.md#uc-07-monitor-and-find-alerts) | [`BaseCelToSqlProvider`](../class/cel_to_sql.md#diagram-1-from-cel-to-sql), [`PropertiesMetadata`](../class/cel_to_sql.md#diagram-3-which-field-is-in-which-column), [`BaseFacetsQueryBuilder`](../class/cel_to_sql.md#diagram-4-counting-filter-values) | [Translating a filter](#diagram-1-translating-a-filter), [comparing values](#comparing-values), [counting](#counting-filter-values), [user text in the SQL](#where-user-text-enters-the-sql) | `keep/api/core/cel_to_sql`, `keep/api/core/facets_query_builder` |
 
-**Not covered:** `SearchEngine`, saved views and live updates are also part of UC-07. They are described in [Monitor and find alerts](../sequence/monitor-alerts.md) and the [rulesengine classes](../class/rulesengine.md), but have no low-level design.
+**Not covered:** `SearchEngine` (UC-07) has [its own low-level design](searchengine.md). Saved views and live updates are also part of UC-07. They are described in [Monitor and find alerts](../sequence/monitor-alerts.md), but have no low-level design.
 
 ## Sources
 

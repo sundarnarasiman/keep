@@ -169,7 +169,7 @@ Settings for the main flow are in [Receive an alert](../sequence/receive-alerts.
 | `KEEP_DEDUPLICATION_DISTRIBUTION_ENABLED` | `true` | Records statistics for each check |
 | `KEEP_ENRICHMENT_DISABLED` | `false` | Turns off extraction and mapping. See [question 2](../class/tasks.md#open-questions) in the class document |
 | `KEEP_CALCULATE_START_FIRING_TIME_ENABLED` | `true` | Calculates start times and counters |
-| `ELASTIC_ENABLED` | `false` | Also saves alerts to Elasticsearch |
+| `ELASTIC_ENABLED` | `false` | Also saves alerts to Elasticsearch. [Alerts can be lost while it can't be reached](searchengine.md#when-elasticsearch-cant-be-reached-while-alerts-are-written) |
 | `WATCHER`, `MAINTENANCE_WINDOWS` | `false` | Runs the watcher when Redis is off. `MAINTENANCE_WINDOWS` works only together with `MAINTENANCE_WINDOW_STRATEGY=recover_previous_status` |
 | `KEEP_WATCHER_LAPSED_TIME` | 60 seconds | Time between checks without Redis. With Redis they run once a minute, and [values above 60 cause a problem](../class/tasks.md#open-questions) |
 | `PUSHER_POLLING_INTERVAL` | 15 seconds | Shortest time between browser messages of one type |
