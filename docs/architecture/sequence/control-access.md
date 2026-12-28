@@ -1,6 +1,6 @@
 # Sequence: control who can access Keep
 
-> Reverse engineered from commit `7e1a63c9` on 2026-12-27. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `7e1a63c9` on 2026-12-27. Checked again against commit `a84258b7` on 2026-12-28.
 
 ## Summary
 
