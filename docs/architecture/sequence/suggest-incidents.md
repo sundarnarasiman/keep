@@ -1,6 +1,6 @@
 # Sequence: group alerts into incidents with AI
 
-> Reverse engineered from commit `707b47b7` on 2026-12-27. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `707b47b7` on 2026-12-27. Checked again against commit `dc45c2b9` on 2026-12-28.
 
 ## Summary
 
