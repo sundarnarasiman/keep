@@ -58,3 +58,16 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: map services and applications](sequence/map-services.md) | How service maps are pulled, edited, exported and imported, and what happens to applications (UC-12) | 2026-12-27 |
 | [Classes: topologies](class/topologies.md) | The classes behind the service map and its applications, and the background check that raises incidents for them (UC-12, UC-09) | 2026-12-27 |
 | [Low-level design: topologies](lld/topologies.md) | How to change the service map and application incidents safely: rules for each change, incident life cycle, several processes, cost, and tests (UC-12, UC-09) | 2026-12-27 |
+
+## Security details
+
+This repository is public. Some questions in these documents are about security weaknesses in Keep. They name the topic, but how a weakness works, where it is in the code and how it was tested are kept in private notes. Please don't add such details here, and don't report them in a public issue.
+
+If you run Keep:
+
+- Turn login on, and don't let the API be reached from networks you don't trust.
+- Set your own long, random `KEEP_JWT_SECRET`, and don't reuse a value from an example file.
+- With a login proxy, make sure that the API can be reached only through it.
+- Treat every API key as sensitive, whatever its role, and give the `noc` role only to people you trust.
+- Give `write:providers` and the right to create workflows only to administrators.
+- Be careful with sharing one installation between organisations that shouldn't see each other's data.
