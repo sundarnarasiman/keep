@@ -1,6 +1,6 @@
 # Classes: identitymanager
 
-> Reverse engineered from commit `1e761a42` on 2026-12-27.
+> Reverse engineered from commit `1e761a42` on 2026-12-27. Checked again against commit `9dae78c5` on 2026-12-28.
 
 ## Summary
 
@@ -191,7 +191,7 @@ classDiagram
 ### Two lifetimes
 
 - **Auth verifiers** are created once for each route, when Keep starts, so there are almost 200 of them in each process. What they remember, such as when an API key was last used, is separate for each route.
-- **Identity managers** are created for each use. The one created at startup also runs `on_start`, which can add routes: `/signin` for `DB`, `/tenant` for `NO_AUTH` and `/auth/user/orgs` for Keycloak.
+- **Identity managers** are created for each use. The one created at startup also runs `on_start`, which can add routes: `/signin` for `DB`, `/tenant` for `NO_AUTH`, and `/auth/user/orgs` for Keycloak with `KEYCLOAK_ROLES_FROM_GROUPS=true`.
 
 ### What each login method supports
 
@@ -206,15 +206,24 @@ classDiagram
 
 **Unsupported actions don't all behave in the same way:**
 
-- With `DB`, creating a role is answered as if it worked, but nothing is saved.
-- With `DB`, creating a group, or changing or deleting a role, causes a server error, because `BaseIdentityManager` doesn't have these methods.
+| Action | `DB`, `AUTH0`, `AZUREAD`, `OAUTH2PROXY`, `NO_AUTH` | OIDC, Okta, OneLogin |
+|---|---|---|
+| Create a role | Looks successful, but nothing is saved | The same |
+| Change a role | Server error | Server error |
+| Delete a role | Server error | Looks successful, but nothing happens |
+| Create, change or delete a group | Server error | Looks successful, but nothing happens |
+| Limit an item to certain users | **Answers "Permissions created successfully", but nothing is saved** | The same |
+
+The server errors happen because `BaseIdentityManager` doesn't have these methods. Users are a separate case:
+
 - With OIDC, Okta and OneLogin, creating a user is answered with "User management is disabled", but with a success code.
+- With Azure AD, the proxy and `NO_AUTH`, creating a user looks successful, but does nothing. Deleting one with Azure AD causes a server error.
 
 The web app offers groups, custom roles and permissions only for Keycloak, so this affects API users.
 
 ### Keycloak
 
-At startup, `on_start` copies Keep's routes, permissions and the four built-in roles to the Keycloak server. For each request, Keycloak then decides whether it is allowed. API keys, and setups with several organisations, use Keep's own roles instead.
+At startup, `on_start` copies Keep's routes, permissions and the four built-in roles to the Keycloak server. `SKIP_KEYCLOAK_ONSTART=true` turns this off. For each request, Keycloak then decides whether it is allowed. API keys, and setups with several organisations, use Keep's own roles instead.
 
 `create_permissions` can limit a saved view or an incident to certain users or groups. Two things are worth knowing:
 
@@ -225,7 +234,8 @@ At startup, `on_start` copies Keep's routes, permissions and the four built-in r
 
 - `check_permission` in `BaseIdentityManager` and `authorize_resource` in `KeycloakAuthVerifier` have no callers.
 - `delete_resource` has no callers either.
-- `KeycloakIdentityManager.RESOURCES` is empty, so the part of `on_start` that prepares single items does nothing.
+- `KeycloakIdentityManager.RESOURCES` is empty, so the part of `on_start` that prepares single items does nothing. `KEYCLOAK_ABAC_ENABLED`, which turns this part on, therefore has no effect.
+- `keep_controlled_keycloak` and `keycloak_id_connection` in `KeycloakIdentityManager` are set, but never read.
 
 ## Traceability
 
@@ -257,18 +267,21 @@ Every other use case also relies on `AuthVerifierBase`, because it checks almost
 | Azure AD | `ee/identitymanager/identity_managers/azuread/azuread_authverifier.py:137`, `ee/identitymanager/identity_managers/azuread/azuread_identitymanager.py:12` |
 | Keycloak | `ee/identitymanager/identity_managers/keycloak/keycloak_authverifier.py:48`, `ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:30` |
 | `User`, `Group`, `ResourcePermission` | `keep/api/models/user.py:14`, `:6`, `:45` |
+| Routes for users, groups, roles, permissions | `keep/api/routes/auth/users.py:58`, `keep/api/routes/auth/groups.py:23`, `keep/api/routes/auth/roles.py:26`, `keep/api/routes/auth/permissions.py:39` |
+| What the base class offers | `keep/identitymanager/identitymanager.py:186`, `:283` |
 | Startup | `keep/api/api.py:337` |
 | What the web app offers | `keep-ui/app/(keep)/settings/settings.client.tsx:61` |
-| Existing tests | `tests/test_auth.py`, `tests/test_auth_new.py`, `tests/test_oidc_auth.py` |
+| Existing tests | `tests/test_auth.py`, `tests/test_auth_new.py`, `tests/test_oidc_auth.py`, `tests/test_change_password.py` |
 
 ## Inferred
 
-- **"Unused code"** is based on searching for the names in `keep` and `ee`.
+- **"Unused code"** is based on searching for the names in `keep`, `ee`, `scripts` and `tests`.
+- **The table of unsupported actions** comes from comparing the methods of all nine classes with the routes. The requests themselves weren't sent.
 - **How a real Keycloak server answers** wasn't checked. The tests used a small stand-in that finds groups by part of their name. As far as I know, Keycloak does the same by default.
 
 ## Open questions
 
-Questions 1 to 5 were tested by running the project's classes. For Keycloak, a small stand-in took the place of the server. More questions, including those about tokens and secrets, are in [Control who can access Keep](../sequence/control-access.md#open-questions).
+Questions 1 to 5 and 7 were tested by running the project's classes or methods. For Keycloak, a small stand-in took the place of the server. More questions, including those about tokens and secrets, are in [Control who can access Keep](../sequence/control-access.md#open-questions).
 
 1. **Does changing a user's role with Keycloak work completely?** (UC-16) After lowering a role, check the user's roles in Keycloak itself. This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
 2. **Can the wrong group be changed or deleted?** (UC-16) Groups are looked up by searching for the name, and the first result is used (`ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:1191`). In the test, deleting the group `ops` deleted `devops`. `update_group` works in the same way.
@@ -276,3 +289,7 @@ Questions 1 to 5 were tested by running the project's classes. For Keycloak, a s
 4. **Should a user be able to leave their last group?** (UC-16) An empty list of groups is ignored, so the last group stays.
 5. **Should unsupported actions give a clear answer?** (UC-16) See [the list above](#what-each-login-method-supports). Deleting a Keycloak role that has no rule attached also causes a server error.
 6. **Should "no permissions" mean "everything"?** (UC-16, UC-07, UC-11) An administrator who removes a user's last permission may expect the opposite.
+7. **Should Keycloak names other than `keep` work?** (UC-16) Two places expect certain names, so the lists of users and groups can lack their roles:
+   - `get_user_current_role` looks for the client under the name of the realm (`ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:512`). In the test, with a realm `company` and a client `keep`, an administrator was shown without a role.
+   - `get_groups` always looks for a client named `keep` (`ee/identitymanager/identity_managers/keycloak/keycloak_identitymanager.py:651`).
+   - Keep's documentation gives `keep` as the default for both names, but doesn't say that other names cause this.
