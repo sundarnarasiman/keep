@@ -13,7 +13,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 3. High-level design | `/reverse-engineer hld` | Written, linked to architecture and use cases, checked against the code on 2026-12-27 |
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases, checked against the code on 2026-12-27 |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases, checked against the code on 2026-12-27 |
-| 4. Low-level design | `/reverse-engineer sequence` | Written: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-15 and UC-16. The other four are covered by these. Checked again on 2026-12-27: UC-02, UC-09, UC-11 and UC-13. Checked again on 2026-12-28: UC-01, UC-03, UC-07, UC-08, UC-10, UC-15 and UC-16 |
+| 4. Low-level design | `/reverse-engineer sequence` | Written: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-15 and UC-16. The other four are covered by these. Checked again on 2026-12-27: UC-02, UC-09, UC-11 and UC-13. Checked again on 2026-12-28: UC-01, UC-03, UC-07, UC-08, UC-10, UC-12, UC-15 and UC-16 |
 | 4. Low-level design | `/reverse-engineer class` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` |
 | 4. Low-level design | `/reverse-engineer lld` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` |
 
