@@ -1,10 +1,10 @@
 # Classes: ai_suggestion_bl
 
-> Reverse engineered from commit `a8fbb107` on 2026-12-27.
+> Reverse engineered from commit `a8fbb107` on 2026-12-27. Checked again against commit `92836ded` on 2026-12-28.
 
 ## Summary
 
-The module `keep/api/bl/ai_suggestion_bl.py` has one class, `AISuggestionBl`. It asks an AI service to group alerts, remembers the answer, and creates the incidents the user accepts. Around it are four classes that describe the data on its way between the AI, the API and the browser, and two table classes that store the answer and the user's feedback. The AI isn't behind an interface: the class creates the OpenAI client itself, so another kind of AI service can only be used if it understands OpenAI's requests.
+The module `keep/api/bl/ai_suggestion_bl.py` has one class, `AISuggestionBl`. It asks an AI service to group alerts, remembers the answer, and creates the incidents the user accepts. Around it are four classes that describe the data on its way between the AI, the API and the browser, and two table classes that store the answer and the user's feedback. The AI isn't behind an interface: the class creates the OpenAI client itself, so another kind of AI service can only be used if it understands OpenAI's requests. `OPENAI_BASE_URL` then gives its address.
 
 This document shows how the code is organised. For the order in which things happen, see [Group alerts into incidents with AI](../sequence/suggest-incidents.md).
 
@@ -17,7 +17,7 @@ classDiagram
         +Session session
         -OpenAI _client
         +suggest_incidents(alerts_dto, topology_data, user_id) IncidentsClusteringSuggestion
-        +commit_incidents(suggestion_id, incidents, user_id, incident_bl) list~IncidentDto~
+        +commit_incidents(suggestion_id, incidents_with_feedback, user_id, incident_bl) list~IncidentDto~
         +get_suggestion_by_input(suggestion_input) AISuggestion
         +hash_suggestion_input(suggestion_input) string
         +add_suggestion() AISuggestion
@@ -134,7 +134,7 @@ There is no link from an `Incident` back to the `AISuggestion` it came from.
 ### AISuggestionBl
 
 - **A new object for each request.** Both routes create one, using the session of the request.
-- **Creating the object fails without an API key,** with a 400. This also applies to `commit_incidents`, which doesn't use the AI.
+- **Creating the object fails without an API key,** with a 400. This also applies to `commit_incidents`, which doesn't use the AI. An **empty** key counts as set: the object is created, and only asking the AI fails. The default compose file passes an empty key if none is set.
 - `IncidentBl` is passed to `commit_incidents`, so `AISuggestionBl` doesn't create it.
 - Comments in the code say that other models and a key for each tenant are planned. Today there is one key for the whole installation.
 
@@ -154,9 +154,9 @@ The expected answer is written down in two places, and they differ:
 
 `_process_incidents` turns one into the other. The AI only returns alert numbers, and Keep adds the alerts, times, services and sources itself.
 
-- `name`, `description`, `confidence_score`, `confidence_explanation` and `recommended_actions` aren't declared in `IncidentDto`. They are extra fields, which it allows.
+- `name`, `description`, `confidence_score`, `confidence_explanation`, `recommended_actions` and `alert_ids` aren't declared as fields of `IncidentDto`. They are extra fields, which it allows.
 - The suggested incident is marked as a candidate and as predicted. The created incident is neither.
-- The ID is only for the browser. The created incident gets a new one.
+- The ID is only for the browser, and to say which incident the user's changes belong to. The created incident gets a new one.
 
 ### AISuggestion and AIFeedback
 
@@ -199,7 +199,7 @@ See [the incident report](incident.md#diagram-4-the-incident-report).
 | Element | Source |
 |---|---|
 | `AISuggestionBl` | `keep/api/bl/ai_suggestion_bl.py:27` |
-| Client and missing key | `keep/api/bl/ai_suggestion_bl.py:40` |
+| Client and missing key | `keep/api/bl/ai_suggestion_bl.py:40`, `docker-compose.common.yml:24` |
 | Finding and saving | `keep/api/bl/ai_suggestion_bl.py:48`, `:82`, `:141`, `:199` |
 | Description sent to the AI | `keep/api/bl/ai_suggestion_bl.py:413` |
 | From `IncidentCandidate` to `IncidentDto` | `keep/api/bl/ai_suggestion_bl.py:468` |
@@ -212,14 +212,14 @@ See [the incident report](incident.md#diagram-4-the-incident-report).
 
 ## Inferred
 
-- **"Unused code"** is based on searching for the names in `keep`, `ee` and `tests`.
+- **"Unused code"** is based on searching for the names in `keep`, `ee`, `scripts` and `tests`.
 - **"Planned"** is based on comments in the code (`keep/api/bl/ai_suggestion_bl.py:33`), which may be out of date.
 
 ## Open questions
 
-Question 1 was tested by running the project's classes. The rest come from reading the code. More questions, including the most important ones, are in the [sequence document](../sequence/suggest-incidents.md#open-questions).
+Question 1 was tested by running the project's classes, and the key in question 3 with the OpenAI library that Keep uses (1.37.1). The rest come from reading the code. More questions, including the most important ones, are in the [sequence document](../sequence/suggest-incidents.md#open-questions).
 
 1. **Which severities should the AI use?** (UC-10) The two descriptions differ, and only one works. Creating the description from `IncidentCandidate`, as `IncidentReportsBl` does with its own class, would keep them the same.
 2. **Should an incident show which suggestion it came from?** (UC-10) Without a link, nobody can find out later how sure the AI was, or whether its suggestions turned out well.
-3. **Should creating incidents need an API key?** (UC-10) If the key is removed while a user is reviewing, the suggestions can't be saved.
+3. **Should creating incidents need an API key?** (UC-10) If the key is removed while a user is reviewing, the suggestions can't be saved. If it is only emptied, they can.
 4. **Should both AI features share one client?** (UC-10, UC-15) They treat a missing or empty key differently, and a new model or key setting has to be added twice.

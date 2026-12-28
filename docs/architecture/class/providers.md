@@ -366,7 +366,7 @@ The numbers of classes and overrides come from a script that read every Python f
 
 ## Open questions
 
-The behaviour in questions 1 to 5 and 7 was tested by running the real base classes and factory, with stand-ins or a temporary SQLite database. More questions about this flow are in [Connect a tool](../sequence/connect-tools.md#open-questions).
+The behaviour in questions 1 to 5 and 7 to 10 was tested by running the real base classes and factory, with stand-ins or a temporary SQLite database. More questions about this flow are in [Connect a tool](../sequence/connect-tools.md#open-questions).
 
 1. **Which values should a tool's settings be able to use?** (UC-01) Settings can refer to environment variables (`keep/providers/models/provider_config.py:57`). Give `write:providers` only to people you trust. This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
 2. **Should special characters survive in environment values?** (UC-01, UC-13) Filling in environment variables also encodes text for web pages: `p&ss` became `p&amp;ss`. A password containing `&`, `<`, `>` or `"` would therefore be wrong, and the tool would reject it. The example workflows pass passwords this way. Three braces avoid it, as described [above](#creating-a-tool-object).
@@ -378,3 +378,8 @@ The behaviour in questions 1 to 5 and 7 was tested by running the real base clas
 5. **Should queue messages that aren't JSON be reported?** (UC-02) `_push_alert` fails with an `UnboundLocalError` on plain text, because of a mistake in the error handling (`keep/providers/base/base_provider.py:826`). `KafkaProvider` catches it and logs only "Error pushing alert to API", so the message is lost without the reason.
 6. **Can `microsoft-planner-provider` be deleted?** It looks like an old copy of `planner_provider`.
 7. **Should ServiceNow offer its actions?** (UC-08) It declares three: `get_incidents`, `get_incident_activities` and `add_incident_activity` (`keep/providers/servicenow_provider/servicenow_provider.py:121`). `get_incidents` is inherited from `BaseIncidentProvider`, so reading its parameters fails (`keep/providers/providers_factory.py:217`). `get_all_providers` then leaves out all three, with only a warning in the log.
+8. **Should a webhook action return the answer it gets?** (UC-13) `WebhookProvider._notify` sends the request but doesn't return the result (`keep/providers/webhook_provider/webhook_provider.py:157`). In the test:
+   - Saving a value from the answer, such as a ticket number, raised a `TypeError` after the request had been sent. If the action is repeated, the other system gets the request twice.
+   - The same request as a workflow step, or as an action of `HttpProvider`, did return the answer.
+9. **How should alerts pulled from Prometheus be told apart?** (UC-02, UC-04) The Prometheus API sends no fingerprint, so Keep makes one from the alert's name (`keep/providers/prometheus_provider/prometheus_provider.py:223`). In the test, alerts for three servers got the same fingerprint, and one that was only `pending` was shown as `firing`. Alerts that Alertmanager sends have their own fingerprints and aren't affected.
+10. **Should unknown Prometheus severities become `info`?** (UC-02) Only exact lower-case words are recognised (`keep/providers/prometheus_provider/prometheus_provider.py:205`). In the test, `Critical`, `page` and `P1` all became `info`.

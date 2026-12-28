@@ -268,7 +268,7 @@ Question 1 was tested by running the watcher function in two processes. Question
 1. **Can the watcher freeze the API?** (UC-06, UC-08) Without Redis, each API process waits for the lock file in a way that blocks everything else in that process, and starts waiting again as soon as the wait times out (`keep/api/tasks/process_watcher_task.py:47`, `:65`).
    - In the test, one process kept working normally. The other was frozen for 11.1 of 12 seconds, from its first wait until the test ended.
    - Keep starts 4 API processes by default, so 3 of them could stop answering.
-   - It happens only if the watcher is turned on (it is off by default) and Redis is off.
+   - It happens only if the watcher is turned on (it is off by default) and Redis is off. With [the decision to use Redis](../README.md#decisions), it doesn't apply.
 2. **Does turning off enrichment break repeated alerts?** (UC-04) With `KEEP_ENRICHMENT_DISABLED=true`, `EnrichmentsBl` has no `elastic_client`, but `enrich_entity` still uses it. `process_event` calls that for every full duplicate, unless `KEEP_AUDIT_EVENTS_ENABLED=false`. In the test, the whole delivery failed, including a new alert in it, which wasn't saved (`keep/api/bl/enrichments_bl.py:821`).
 3. **Should alerts always be linked to an imported incident?** (UC-03) `process_incident` links only the alerts that `process_event` returns (`keep/api/tasks/process_incident_task.py:107`). There are two gaps:
    - **An alert Keep already has, unchanged,** isn't returned, so it isn't linked.

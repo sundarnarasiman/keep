@@ -14,7 +14,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer erd` | Written, linked to high-level design and use cases, checked against the code on 2026-12-27 |
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases, checked against the code on 2026-12-27 |
 | 4. Low-level design | `/reverse-engineer sequence` | Written: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-15 and UC-16. The other four are covered by these. Checked again on 2026-12-27: UC-02, UC-09, UC-11 and UC-13. Checked again on 2026-12-28: UC-01, UC-03, UC-07, UC-08, UC-10, UC-12, UC-15 and UC-16 |
-| 4. Low-level design | `/reverse-engineer class` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies`. Checked again on 2026-12-28: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql` and `identitymanager` |
+| 4. Low-level design | `/reverse-engineer class` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies`. Checked again on 2026-12-28: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager` and `ai_suggestion_bl` |
 | 4. Low-level design | `/reverse-engineer lld` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` |
 
 ## Documents
@@ -59,6 +59,18 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Classes: topologies](class/topologies.md) | The classes behind the service map and its applications, and the background check that raises incidents for them (UC-12, UC-09) | 2026-12-27 |
 | [Low-level design: topologies](lld/topologies.md) | How to change the service map and application incidents safely: rules for each change, incident life cycle, several processes, cost, and tests (UC-12, UC-09) | 2026-12-27 |
 
+## Decisions
+
+| Date | Decision | What follows from it |
+|---|---|---|
+| 2026-12-28 | **Use Redis (`REDIS=true`) for alerts and the workflows they start** | Alerts sent to Keep wait in Redis, and [ARQ workers process them](01-architecture.md#where-background-work-runs). Workflows started by these alerts then run in the same worker processes. Redis doesn't hold the workflows themselves, so [a run is lost if its process stops](01-architecture.md#where-background-work-runs) |
+
+With this decision, these open questions matter more:
+
+- [Should a retry skip workflows and correlation?](sequence/receive-alerts.md#open-questions) (question 3)
+- [Should `KEEP_WATCHER_LAPSED_TIME` allow more than 60 seconds with Redis?](class/tasks.md#open-questions) (question 7)
+- [Can the API start before migrations finish in Redis mode?](01-architecture.md#open-questions) (question 5)
+
 ## Security details
 
 This repository is public. Some questions in these documents are about security weaknesses in Keep. They name the topic, but how a weakness works, where it is in the code and how it was tested are kept in private notes. Please don't add such details here, and don't report them in a public issue.
@@ -68,6 +80,7 @@ If you run Keep:
 - Turn login on, and don't let the API be reached from networks you don't trust.
 - Set your own long, random `KEEP_JWT_SECRET`, and don't reuse a value from an example file.
 - With a login proxy, make sure that the API can be reached only through it.
+- With Redis, don't let its port be reached from other networks.
 - Treat every API key as sensitive, whatever its role, and give the `noc` role only to people you trust.
 - Give `write:providers` and the right to create workflows only to administrators.
 - Be careful with sharing one installation between organisations that shouldn't see each other's data.
