@@ -1,6 +1,6 @@
 # Classes: workflowmanager
 
-> Reverse engineered from commit `f68c6c58` on 2026-12-26. Checked again against commit `later` on 2026-12-28.
+> Reverse engineered from commit `f68c6c58` on 2026-12-26. Checked again against commit `5da246d7` on 2026-12-28.
 
 ## Summary
 
