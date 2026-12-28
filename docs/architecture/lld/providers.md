@@ -1,6 +1,6 @@
 # Low-level design: providers
 
-> Reverse engineered from commit `36f80f76` on 2026-12-27.
+> Reverse engineered from commit `36f80f76` on 2026-12-27. Checked again against commit `38cae715` on 2026-12-28.
 
 ## Summary
 
@@ -49,6 +49,8 @@ flowchart TB
 
 The changed settings are saved even if creating the object failed. This is on purpose, so that a renewed sign-in token isn't lost.
 
+**A setting written as `{{ env.NAME }}` is read only once.** Filling it in counts as a change, so the value itself is saved in its place. In the test, the environment variable was changed afterwards, and the tool still used the old value. To use the new one, change the tool's settings, or restart Keep if the tool comes from the configuration.
+
 ## Diagram 2: Setting up tools from files
 
 This is `provision_providers` with `KEEP_PROVIDERS_DIRECTORY`. It runs once, before Keep starts accepting requests.
@@ -91,7 +93,7 @@ flowchart TB
 | All tool types | `ProvidersFactory._loaded_providers_cache` | Kept for the life of the process, and optionally read from `providers_cache.json` |
 | Queue readers | `EventSubscriber.consumers`, `consumer_threads` | Never shortened, even when a reader is removed |
 
-**Always read the secret name from `configuration_key`.** `install_webhook` and three routes (`configured-alerts`, `logs` and `alerts`) rebuild it instead, so they would fail for a tool with a different key.
+**Always read the secret name from `configuration_key`.** `install_webhook`, three routes (`configured-alerts`, `logs` and `alerts`), and `get_provider` when it saves changed settings, rebuild it instead, so they would fail for a tool with a different key.
 
 ### Field metadata
 
@@ -133,6 +135,8 @@ I ran `provision_providers` with stand-ins for the database and for connecting, 
 
 - Updating a tool runs `validate_scopes`, which contacts the tool. Whether an outage counts as a failure depends on how each tool handles it.
 - If a user already connected a tool with the same name, it is updated with the settings from the configuration, but isn't marked as set up from files.
+- **Each start replaces all saved settings of a connected tool** with those from the configuration. Anything Keep or the tool added is lost, such as the `route_id` that Mailgun returns when alerts are set up. Alert setup itself runs only when the tool is first connected.
+- **Each start also turns pulling on again,** even if a user turned it off for a tool they connected themselves. `pulling_enabled: false` under `authentication` prevents this, but only for a tool that is already connected. In the test, a new tool with this line wasn't connected at all.
 
 ### Formatting an alert
 
@@ -140,6 +144,14 @@ I ran `provision_providers` with stand-ins for the database and for connecting, 
 2. Call the tool's `_format_alert`. If it returns nothing, the alert is dropped.
 3. Set the provider ID and type.
 4. If there is a custom deduplication rule, calculate the fingerprint again.
+
+The fingerprint is made by `get_alert_fingerprint`. It adds the values of the chosen fields one after the other, without a separator and without the field names. Missing fields are left out. **Different alerts can therefore get the same fingerprint,** as in these tests:
+
+| Fields in the rule | First alert | Second alert | Result |
+|---|---|---|---|
+| `labels.h`, `labels.s` | `web1` and `2` | `web` and `12` | Same |
+| `labels.h`, `labels.s` | Only `labels.h`, with the value `x` | Only `labels.s`, with the value `x` | Same |
+| `labels.q` | Doesn't have it | Doesn't have it | Same, with a warning in the log |
 
 ## Configuration
 
@@ -173,7 +185,7 @@ Settings for connecting are in [Connect a tool](../sequence/connect-tools.md#set
 - **Listing tools:** a tool whose secret can't be read is left out, with a warning in the log.
 - **Removing a tool:** errors from the tool or the queue reader are logged, and the removal continues. Only a missing secret stops it.
 - **Methods called by users:** raise `ProviderMethodException` to show a message to the user. An unexpected error becomes "Internal server error".
-- **Queue readers:** nothing restarts them. See open question 4.
+- **Queue readers:** nothing restarts them. See open question 4. If Kafka can't be reached when the reader starts, the reader ends at once.
 
 ## Concurrency
 
@@ -230,7 +242,7 @@ Settings for connecting are in [Connect a tool](../sequence/connect-tools.md#set
 | Secret stores, Vault only | `tests/test_secretmanager.py` |
 | Single tools | `tests/providers/`, `tests/test_pagerduty_provider.py` and similar |
 
-**No tests were found for:** removing a tool, permission checks when connecting, a name already in use, OAuth, `EventSubscriber`, either queue reader, `ProviderDBHandler`, broken configuration for a connected tool, or `{{ env.NAME }}` in settings. Add tests before changing any of these.
+**No tests were found for:** removing a tool, permission checks when connecting, a name already in use, OAuth, `EventSubscriber`, either queue reader, `ProviderDBHandler`, settings that change at a restart, fingerprints that are the same for different alerts, broken configuration for a connected tool, or `{{ env.NAME }}` in settings. Add tests before changing any of these.
 
 ```bash
 poetry run pytest tests/test_provider_factory.py tests/test_providers_api.py tests/test_providers_yaml_provisioning.py --non-integration
@@ -263,7 +275,9 @@ poetry run pytest tests/test_provider_factory.py tests/test_providers_api.py tes
 
 | Element | Source |
 |---|---|
-| Creating a connected tool | `keep/providers/providers_factory.py:582`, `:94` |
+| Creating a connected tool | `keep/providers/providers_factory.py:582`, `:94`, `:129` |
+| Filling in environment values | `keep/providers/models/provider_config.py:48` |
+| Replacing settings at each start | `keep/providers/providers_service.py:271`, `:277` |
 | Class name | `keep/providers/providers_factory.py:64` |
 | Loading all tools, errors | `keep/providers/providers_factory.py:253`, `:463` |
 | Setup from configuration | `keep/providers/providers_service.py:475`, `:563`, `:713`, `:719` |
@@ -287,7 +301,7 @@ poetry run pytest tests/test_provider_factory.py tests/test_providers_api.py tes
 
 ## Open questions
 
-Questions 1 to 6 were tested by running the project's code, with stand-ins for the database, the network and the queue. Questions 7 and 8 come from reading the code. More questions are in [Connect a tool](../sequence/connect-tools.md#open-questions) and [Classes](../class/providers.md#open-questions).
+Questions 1 to 6 were tested by running the project's code, with stand-ins for the database, the network and the queue. Questions 9 to 11 were tested with a stand-in tool, a temporary SQLite database and secrets in files. Questions 7 and 8 come from reading the code. More questions are in [Connect a tool](../sequence/connect-tools.md#open-questions) and [Classes](../class/providers.md#open-questions).
 
 1. **Should a typing mistake in a configuration file delete a connection?** (UC-01) If a YAML file or the JSON in `KEEP_PROVIDERS` can't be read, Keep treats its tools as no longer listed. It deletes them and their credentials at the next start (`keep/providers/providers_service.py:532`, `:720`). Fixing the file connects the tool again, but with a new ID, so a webhook that was already set up in the tool would still use the old one.
 2. **Should several files be able to have deduplication rules?** (UC-01, UC-04) `provision_deduplication_rules` is called once for each new tool, and each call deletes the rules that came from the earlier files (`keep/providers/providers_service.py:709`). Rules added later to a connected tool are never read.
@@ -297,3 +311,6 @@ Questions 1 to 6 were tested by running the project's code, with stand-ins for t
 6. **Should tool logs be saved several times?** (UC-01) With `KEEP_STORE_PROVIDER_LOGS` on, every new object for the same tool adds another `ProviderDBHandler`, and none is removed (`keep/api/logging.py:247`). After creating a tool five times, one message was recorded five times. The number grows until Keep restarts.
 7. **Which permission should testing a tool need?** (UC-01) This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
 8. **Is the contributor guide right about names?** It gives two types for `ServiceNowProvider`: `servicenow` in one place and `service.now` in another (`docs/providers/adding-a-new-provider.mdx:35`, `:244`). With the rule in the code, that class is only found for the type `service_now`. The real class is `ServicenowProvider`.
+9. **Should different alerts be able to share a fingerprint?** (UC-02, UC-04) See [the table above](#formatting-an-alert) (`keep/providers/base/base_provider.py:569`). The second alert would then replace the first in the list. Choosing fields that every alert has makes this unlikely.
+10. **Should a restart undo a user's choice?** (UC-01) Pulling is turned on again, and settings that were added later are lost (`keep/providers/providers_service.py:271`). This affects only tools named in the startup configuration.
+11. **What should be left after a tool is removed?** (UC-01) This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
