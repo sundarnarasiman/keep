@@ -1,6 +1,6 @@
 # Classes: incident
 
-> Reverse engineered from commit `4aeb3296` on 2026-12-27.
+> Reverse engineered from commit `4aeb3296` on 2026-12-27. Checked again against commit `2e9d69ea` on 2026-12-28.
 
 ## Summary
 
@@ -266,8 +266,9 @@ classDiagram
 ### IncidentReportsBl
 
 - It covers at most 100 incidents. Everything except `most_frequent_reasons` is calculated in Keep.
-- `most_frequent_reasons` comes from OpenAI, if `OPENAI_API_KEY` is set. If OpenAI fails, the whole report fails.
-- `mean_time_to_resolve_seconds` and the durations need an `end_time`. See open question 3.
+- `recurring_incidents` follows `same_incident_in_the_past_id` from one incident to the next. A chain counts only if its first incident is in the report too. See also [open question 9](#open-questions).
+- `most_frequent_reasons` comes from OpenAI, if `OPENAI_API_KEY` is set. **OpenAI sees only the 40 newest** of these incidents. If OpenAI fails, the whole report fails.
+- `mean_time_to_resolve_seconds` and the durations need an `end_time`. See open question 3. If no resolved incident has one, the IDs of the shortest and longest incident are the text `"None"`.
 
 ### Classes for other steps
 
@@ -315,19 +316,19 @@ No calls were found to these:
 | `LastAlertToIncident`, `AlertAudit`, `CommentMention` | `keep/api/models/db/alert.py:67`, `:312`, `:337` |
 | Creating and editing in the database | `keep/api/core/db.py:4172`, `:4241` |
 | Filters on the incident list | `keep/api/core/incidents.py:60`, `:466` |
-| `IncidentReportsBl` | `keep/api/bl/incident_reports.py:80` |
+| `IncidentReportsBl` | `keep/api/bl/incident_reports.py:80`, `:133`, `:278` |
 | `AISuggestionBl` | `keep/api/bl/ai_suggestion_bl.py:27`, `:298` |
 | `ElasticClient`, `AuthenticatedEntity` | `keep/api/core/elastic.py`, `keep/identitymanager/authenticatedentity.py` |
-| Existing tests | `tests/test_incidents.py`, `tests/test_auto_resolve_workflow.py` |
+| Existing tests | `tests/test_incidents.py`, `tests/test_auto_resolve_workflow.py`, `tests/test_servicenow_provider.py`, `tests/test_workflow_execution.py`. None was found for `IncidentReportsBl` |
 
 ## Inferred
 
-- **"Unused code"** is based on searching for the names in `keep`, `ee` and `tests`.
+- **"Unused code"** is based on searching for the names in `keep`, `ee`, `scripts` and `tests`.
 - **The effect of the missing encoding** in open question 5 follows from how web addresses work. The web app wasn't run.
 
 ## Open questions
 
-The behaviour in questions 1 to 6 was tested by running the real classes and database functions on a temporary SQLite database, except where noted. More questions about this flow are in [Manage an incident](../sequence/manage-incident.md#open-questions).
+The behaviour in questions 1 to 6 and 9 was tested by running the real classes, methods and database functions, with a temporary SQLite database where one is needed, except where noted. More questions about this flow are in [Manage an incident](../sequence/manage-incident.md#open-questions).
 
 1. **Which fields should an edit be able to change?** (UC-11) `update_incident_from_dto_by_id` copies every field in the request that has the same name as a column (`keep/api/core/db.py:4268`).
    - In the test, an edit set the status to `deleted`, the alert count to 99 and the name of the person who merged it. None of this is recorded in the activity.
@@ -339,3 +340,4 @@ The behaviour in questions 1 to 6 was tested by running the real classes and dat
 6. **Should one missing incident stop a bulk delete?** (UC-11) `bulk_delete_incidents` stops at the first incident it can't find (`keep/api/bl/incidents_bl.py:297`). In the test, the incidents after it weren't deleted. Those before it already were.
 7. **Should filtering by a severity word work or give an error?** (UC-11) See [the table above](#two-classes-two-severities). The filter panel's values come from the table, so this mainly affects filters typed by hand.
 8. **Should removing extra fields be recorded as such?** (UC-11) `INCIDENT_ENRICH` and `INCIDENT_UNENRICH` have the same text, "Incident enriched" (`keep/api/models/action_type.py:45`), so the activity can't tell them apart.
+9. **What if two incidents name each other as "the same incident in the past"?** (UC-11, UC-15) `update_incident_from_dto_by_id` saves this without checking, and the web app's form allows it too: it leaves out only the incident itself (`keep-ui/features/incidents/same-incidents-in-the-past/ui/change-same-incident-in-the-past-form.tsx:113`). `__calculate_recurring_incidents` then goes round in circles (`keep/api/bl/incident_reports.py:285`). In the test, it was still running after 100,000 steps, and its list grows with each one. So the report would never finish, and would use more and more memory. An incident that names itself has the same effect.
