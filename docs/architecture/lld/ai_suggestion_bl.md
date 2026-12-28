@@ -1,6 +1,6 @@
 # Low-level design: ai_suggestion_bl
 
-> Reverse engineered from commit `1a38c9cf` on 2026-12-27.
+> Reverse engineered from commit `1a38c9cf` on 2026-12-27. Checked again against commit `92f065ab` on 2026-12-28.
 
 ## Summary
 
@@ -49,6 +49,7 @@ flowchart TB
     known -->|"yes"| proc2 --> ok
     ask -.->|"AI fails"| clean
     parse -.->|"not the expected form"| clean
+    save -.->|"database error"| clean
     proc1 -.->|"wrong number, severity<br/>or empty group"| stuck
     proc2 -.->|"the same error again"| stuck
 ```
@@ -83,9 +84,11 @@ flowchart TB
 
 ### Finding an earlier answer
 
-1. `get_last_alerts` returns the alerts, newest first. Unknown fingerprints are left out without a notice.
+1. `get_last_alerts` returns the alerts, newest first. Unknown fingerprints, and alerts that Keep can't read, are left out without a notice. If none is left, the AI is still asked, with an empty list.
 2. `hash_suggestion_input` makes a SHA-256 hash of the fingerprints, in this order.
 3. `get_suggestion_by_input` looks for the tenant and the hash, and takes the first row it gets. No order is given, so with two rows it isn't defined which one is used.
+
+**Only the fingerprints and their order count, not the alerts' content.** In the test, the newest alert was resolved and its severity lowered. The order stayed the same, so the earlier answer was used, with the old severity and the old reasons. See [question 6](#open-questions).
 
 **The order must stay part of the hash.** The AI answers with positions in this list. If the fingerprints were sorted for the hash only, an earlier answer would point to the wrong alerts.
 
@@ -104,7 +107,8 @@ flowchart TB
 | Alert number too high | 500, **saved** |
 | Group without alerts | 500, **saved** |
 | Severity other than the five known words | 500, **saved** |
-| Alert number 0 | Accepted as the **last** alert |
+| Alert number 0, or a negative number | Accepted, but counted from the end of the list. 0 is the **last** alert |
+| The same alert twice in one group | Accepted. The review shows it twice and counts it twice. The created incident has it once |
 | An alert in two groups | Accepted. It can end up in two incidents |
 | An alert in no group | Accepted. **The user isn't told** |
 | No groups at all | Accepted, saved, and returned again each time |
@@ -139,7 +143,7 @@ flowchart TB
 
 ## Error handling
 
-- **While suggesting:** every error after the question is prepared becomes a 500 with "AI service is unavailable.", even if the cause is in Keep. The real error is only in the log. For an earlier answer, the error isn't caught at all, and becomes a general server error.
+- **While suggesting:** every error while preparing the question, asking, saving or reading the answer becomes a 500 with "AI service is unavailable.", even if the cause is in Keep. The real error is only in the log. For an earlier answer, the error isn't caught at all, and becomes a general server error.
 - **While creating:** every error is logged, and the loop goes on. The answer is 202 in any case. Whoever calls the API must compare the number of incidents to notice.
 - **One database error can stop the rest.** All incidents share one database session. In the test, linking the first incident failed with a database error. The second incident then failed too, because the session wasn't reset. What remained was one incident without alerts.
 - **If the feedback can't be saved,** no incident is created, and the user gets a server error.
@@ -200,7 +204,7 @@ poetry run pytest tests/test_ai_utils.py --non-integration
 
 | Element | Source |
 |---|---|
-| Suggesting | `keep/api/bl/ai_suggestion_bl.py:233`, `:240`, `:248`, `:276`, `:294` |
+| Suggesting | `keep/api/bl/ai_suggestion_bl.py:233`, `:240`, `:248`, `:261`, `:276`, `:294` |
 | Hash and earlier answer | `keep/api/bl/ai_suggestion_bl.py:59`, `:79`, `keep/api/core/db.py:1872` |
 | Question | `keep/api/bl/ai_suggestion_bl.py:356`, `:370` |
 | Request to the AI | `keep/api/bl/ai_suggestion_bl.py:407`, `:415` |
@@ -220,10 +224,11 @@ poetry run pytest tests/test_ai_utils.py --non-integration
 
 ## Open questions
 
-Questions 1 to 3 were tested with Keep's own code, the real OpenAI library, a stand-in for the AI service and a temporary SQLite database. The database error in question 2 was forced. More questions are in the [sequence document](../sequence/suggest-incidents.md#open-questions) and in [Classes](../class/ai_suggestion_bl.md#open-questions).
+Questions 1 to 3 and 6 were tested with Keep's own code, the real OpenAI library, a stand-in for the AI service and a temporary SQLite database. The database error in question 2 was forced. More questions are in the [sequence document](../sequence/suggest-incidents.md#open-questions) and in [Classes](../class/ai_suggestion_bl.md#open-questions).
 
 1. **Should the user be told about alerts that are in no group?** (UC-10) They disappear from the review screen without a notice.
 2. **Should all accepted incidents be created together, or none?** (UC-10) Today each one stands alone, and a failure can leave an incident without alerts (`keep/api/bl/ai_suggestion_bl.py:345`).
 3. **Should an incident without alerts be allowed here?** (UC-10) It is created if the user drags all alerts out of a ticked group.
 4. **How long should AI answers be kept?** (UC-10) They are never removed, and an old answer is used again however old it is.
 5. **Should the number of AI calls be limited?** (UC-10) Each one costs money, and nothing limits how many a user or an API key can cause.
+6. **Should an old answer be used when the alerts have changed?** (UC-10) The key is made from the fingerprints only (`keep/api/bl/ai_suggestion_bl.py:245`), so the user may see reasons and a severity that no longer fit. Adding each alert's `event_id` to `suggestion_input` would give a new answer after each event, but also cost more AI calls.

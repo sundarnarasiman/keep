@@ -1,6 +1,6 @@
 # Low-level design: topologies
 
-> Reverse engineered from commit `31d09d17` on 2026-12-27.
+> Reverse engineered from commit `31d09d17` on 2026-12-27. Checked again against commit `92f065ab` on 2026-12-28.
 
 ## Summary
 
@@ -56,7 +56,7 @@ flowchart TB
     event --> done
 ```
 
-"Services" are only those on the map that depend on another one. An event is sent at every check, even if nothing changed.
+"Services" are only those on the map that depend on another one. An event is sent at every check, even if nothing changed. **Only the newest 1,000 alerts of the tenant are looked at.** In the test, an alert behind 1,000 newer ones of other services raised no incident (see [question 7](#open-questions)).
 
 ## Diagram 2: Which rules apply to which change
 
@@ -95,22 +95,29 @@ I ran one application with two services through these steps:
 | One resolved, one suppressed | `resolved` |
 | A person removes an alert | It stays removed |
 | A person acknowledges it | It stays `acknowledged` |
+| A person removes its last alert | `resolved` at the next check, if the application's service still has an alert |
 | **A person resolves it while an alert still fires** | **`firing` again at the next check** |
 
 - There is one incident for each application at any time, until it is deleted. It can become very old.
-- Severity never goes down.
+- **Severity changes only when alerts are added or removed.** It rises with a worse new alert, and falls when a person removes the worst one. If a linked alert gets worse, or is resolved, it stays the same.
 - Services are compared with the alert's `service` by exact name. `WEB` and `web` are different. The tool and the environment play no part, so two services with the same name share their alerts.
 
 ### Changing by hand
 
-- `update_service` and `update_dependency` skip empty values. **A field can't be emptied:** in the test, removing the team was answered with success, but the team stayed.
+- `update_service` and `update_dependency` skip only fields that are `null`. The web app sends an empty text when a field is cleared, and in the test this emptied it. A `null` sent through the API is answered with success, but changes nothing.
+- **Fields left out of a request can be reset.** `environment` and `protocol` have the default `unknown`, which isn't skipped. In the tests, changing only the description set the environment from `prod` to `unknown`, and changing a dependency without naming its protocol set that to `unknown` too. The web app sends the environment along. When a user drags a connection to another service, though, it leaves out the protocol, so the protocol is lost (`keep-ui/app/(keep)/topology/ui/map/topology-map.tsx:316`, from reading the code).
 - `validate_non_manual_exists` looks at the numbers in the request, not at the dependency itself. In the test, a **pulled** dependency could be changed by leaving out its services in the request.
 - `create_dependency` saves first and builds the answer afterwards. With an unknown target, building the answer fails, but on SQLite the dependency has been saved. In the test, **the map then failed with a server error for everyone in the tenant**, because it could no longer find the target's name. MySQL and PostgreSQL should refuse to save it.
 - A service can depend on itself.
+- An application needs at least one service when it is created, but not when it is changed: in the test, an update with an empty list left it without services.
 
 ### Replacing a tool's services
 
 See [`process_topology`](../class/tasks.md#process_incident-and-process_topology) in the tasks classes, and [why applications change](../sequence/map-services.md#why-applications-change-after-a-pull).
+
+### Reading a map from a file
+
+`import_to_db` empties the map first, and then saves services, applications and dependencies in three separate steps. **In a file written by hand, set `is_manual: true` for each service.** Without it, the service counts as pulled from a tool: in the test, it couldn't be changed afterwards (404). Exported files contain the setting.
 
 ## Data written
 
@@ -131,7 +138,7 @@ See [`process_topology`](../class/tasks.md#process_incident-and-process_topology
 | `KEEP_TOPOLOGY_PROCESSOR_LOOK_BACK_WINDOW` | 15 minutes | **Has no effect** |
 | `topology_processor` in the tenant's configuration | Not set | **Has no effect** |
 
-None of them is mentioned in Keep's documentation.
+Keep's documentation describes the first three (`docs/overview/correlation-topology.mdx`), including the one without effect. It also says that an incident is created when alerts affect several services of an application. In the code, one service is enough.
 
 ## Error handling
 
@@ -141,8 +148,10 @@ None of them is mentioned in Keep's documentation.
 | Error while pulling from one tool | Logged, the next tool follows. The answer is 200 |
 | Error after a file was read | 500, and the old map is gone |
 | Changing a pulled service | 404 |
-| Unknown service or dependency, by hand | 500 |
-| Application without services, or with unknown ones | 400 |
+| Changing an unknown service, deleting an unknown dependency, or using an unknown service in a new dependency | 500 |
+| Deleting unknown services, or changing an unknown dependency | 404 |
+| New application without services | 400. When changing one, this is accepted |
+| Application with unknown services, or the same one twice | 400 |
 
 `TopologiesService` rolls back and passes the error on. It also closes the session it was given, except in the methods for single applications.
 
@@ -181,7 +190,7 @@ None of them is mentioned in Keep's documentation.
 | Import, and emptying before it | 2 |
 | `TopologyProcessor` | 2: a new incident is marked as predicted, and deleted incidents aren't used again |
 
-**No tests were found for:** services and dependencies by hand, export, a failed import, pulling, applications after a second pull, several applications at once, resolving and reopening, two tenants, or a full check by `TopologyProcessor`.
+**No tests were found for:** services and dependencies by hand, export, a failed import, a file without `is_manual`, pulling, more than 1,000 alerts, applications after a second pull, several applications at once, resolving and reopening, two tenants, or a full check by `TopologyProcessor`.
 
 ```bash
 poetry run pytest tests/test_topology.py --non-integration
@@ -214,11 +223,14 @@ poetry run pytest tests/test_topology.py --non-integration
 | Updating and resolving | `keep/topologies/topology_processor.py:289`, `:298`, `:318`, `:326`, `:339` |
 | Creating | `keep/topologies/topology_processor.py:359`, `:381` |
 | Settings | `keep/topologies/topology_processor.py:44`, `:58`, `:61` |
+| Limit of 1,000 alerts | `keep/topologies/topology_processor.py:153`, `keep/api/core/db.py:1761` |
 | Errors in a tenant | `keep/topologies/topology_processor.py:130` |
-| Empty values are skipped | `keep/topologies/topologies_service.py:510`, `:663` |
+| `null` values are skipped | `keep/topologies/topologies_service.py:510`, `:663` |
 | Protecting pulled services | `keep/topologies/topologies_service.py:102`, `:581`, `:645` |
 | Saving before answering | `keep/topologies/topologies_service.py:590` |
 | Creating applications without `repository` | `keep/topologies/topologies_service.py:227`, `:283` |
+| Defaults that reset a field | `keep/api/models/db/topology.py:260`, `:279` |
+| Reading a file | `keep/topologies/topologies_service.py:709`, `:744` |
 | Name of the target | `keep/api/models/db/topology.py:244` |
 | `from_orm` | `keep/api/models/db/topology.py:220` |
 | Unique running number | `keep/api/models/db/incident.py:188` |
@@ -233,11 +245,12 @@ poetry run pytest tests/test_topology.py --non-integration
 
 ## Open questions
 
-Questions 1 to 5 were tested by running the project's classes and routes on a temporary SQLite database. In question 3, the order of the two processes was forced. More questions are in [Classes](../class/topologies.md#open-questions) and in [Map services and applications](../sequence/map-services.md#open-questions).
+Questions 1 to 5 and 7 were tested by running the project's classes and routes on a temporary SQLite database. In question 3, the order of the two processes was forced. More questions are in [Classes](../class/topologies.md#open-questions) and in [Map services and applications](../sequence/map-services.md#open-questions).
 
 1. **Can one request make the map unusable?** (UC-12) On SQLite, a dependency to an unknown service is saved, and then the map fails for the whole tenant (`keep/topologies/topologies_service.py:590`). It has to be removed from the database, or by its number through the API.
 2. **Should a person be able to close an application's incident?** (UC-09, UC-11) While an alert still fires, the next check opens it again within seconds (`keep/topologies/topology_processor.py:326`).
 3. **Should only one process check applications?** (UC-09) See [Concurrency and speed](#concurrency-and-speed). This confirms [question 8 of the architecture document](../01-architecture.md#open-questions).
 4. **Should pulled dependencies be protected completely?** (UC-12) Leaving out the services in the request gets around the check (`keep/topologies/topologies_service.py:645`).
-5. **Should it be possible to empty a field of a service?** (UC-12) The user gets a success message, but nothing changes.
+5. **Should a change reset fields that weren't sent?** (UC-12) See [Changing by hand](#changing-by-hand) (`keep/api/models/db/topology.py:260`, `:279`).
 6. **Should an application keep one incident forever?** (UC-09) A new problem months later opens the old incident again, with its old alerts and comments.
+7. **Should alerts be missed when there are many?** (UC-09) Each check reads the newest 1,000 alerts of the tenant, whatever their service or status (`keep/topologies/topology_processor.py:153`). A comment in the code (`:152`) already says that alerts can be hidden this way.
