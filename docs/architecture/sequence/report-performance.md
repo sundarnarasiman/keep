@@ -1,6 +1,6 @@
 # Sequence: report on operational performance
 
-> Reverse engineered from commit `e20414e8` on 2026-12-27.
+> Reverse engineered from commit `e20414e8` on 2026-12-27. Checked again against commit `21fba2c5` on 2026-12-28.
 
 ## Summary
 
@@ -9,7 +9,7 @@ This describes the three ways to see how things are going ([UC-15](../00-busines
 **Preconditions**
 
 - Alerts, incidents or workflow runs have been recorded.
-- The user has `read:dashboards` (dashboards), `read:alert` (incident report) or `read:metrics` (Prometheus). `admin` and `noc` have all three, but the web app shows `noc` users only the alert pages.
+- The user has `read:dashboards` (dashboards), `read:alert` (incident report) or `read:metrics` (Prometheus). `admin` and `noc` have all three, but with most login methods the web app shows `noc` users [only the alert pages](control-access.md#what-the-built-in-roles-allow).
 - Changing a dashboard needs `write:dashboards`, which only `admin` has.
 
 "Database" stands for the functions in `keep/api/core/db.py`.
@@ -32,7 +32,7 @@ sequenceDiagram
     opt No period, or only a start or an end
         API->>API: use the last 24 hours
     end
-    API->>DB: count alerts, incidents and workflow runs for each hour
+    API->>DB: count alerts, incidents and workflow runs for each hour, in UTC
     API->>DB: calc_incidents_mttr, for each hour
     API-->>UI: four lists, one value for each hour
     UI-->>User: charts
@@ -69,7 +69,7 @@ sequenceDiagram
     opt OPENAI_API_KEY is set
         RBL->>AI: name, summary, severity and services of up to 40 incidents
         alt The AI fails
-            RBL-->>UI: server error, and the web app keeps showing "loading"
+            RBL-->>UI: server error, and the web app keeps showing the loading sign
         end
         AI-->>RBL: most frequent causes
     end
@@ -117,9 +117,19 @@ The example setup with Prometheus and Grafana is started with `--profile grafana
 | Saved view | The number of alerts in a saved view, or a table of them | The [saved views](monitor-alerts.md) |
 | Alert quality | For each tool: number of alerts, how many are in incidents, and which details are filled in | `/alerts/quality/metrics` |
 
+- **Without a chosen period, the widgets on one page cover different times:**
+
+| Widget | Without a period | Updated |
+|---|---|---|
+| Metric | The last 24 hours | When the page is opened, or the user returns to the browser tab |
+| Saved view | All alerts that [can be found](monitor-alerts.md#finding-alerts) | Every 10 seconds |
+| Alert quality | All alerts | When the page is opened or the period changes |
+
+- The hours in the charts are UTC, without saying so. See the [low-level design](../lld/dashboard.md#periods-and-time-zones).
+- Saving a dashboard also saves the figures shown at that moment. See open question 11.
 - The layout is stored as one block (`dashboard_config`), which the API doesn't check.
 - The web app finds a dashboard by its **name**, which is part of the page address.
-- `KEEP_DASHBOARDS` creates dashboards at startup. An existing name isn't changed, so later changes to the setting have no effect.
+- `KEEP_DASHBOARDS` creates dashboards at startup. An incomplete entry [stops Keep from starting](../class/dashboard.md#open-questions). An existing name isn't changed, so later changes to the setting have no effect.
 - All dashboards are visible to everyone in the tenant. The table has `is_private`, but nothing sets it.
 
 ### The same measure, calculated differently
@@ -149,7 +159,7 @@ The example setup with Prometheus and Grafana is started with `--profile grafana
 | Recurring | Follows the links to past incidents (`same_incident_in_the_past_id`) |
 | Most frequent causes | From the AI, for the newest 40 of the 100 incidents |
 
-"Time to detect" doesn't measure when the problem began, only how long Keep took to raise an incident. If the first alert is newer than the incident, for example when a user creates the incident first, the value is negative.
+"Time to detect" doesn't measure when the problem began, only how long Keep took to raise an incident. If the first alert is newer than the incident, for example when a user creates the incident first, the value is negative, and the web app then shows no value at all.
 
 ### Figures for Prometheus
 
@@ -208,13 +218,13 @@ The example setup with Prometheus and Grafana is started with `--profile grafana
 
 ## Inferred
 
-- **What the web app shows** comes from reading its code. It wasn't run.
+- **What the web app shows** comes from reading its code, except questions 8 and 9 and the display of a negative time, which were tested in a simulated browser. The web app as a whole wasn't run.
 - **"A user sets it up"** for `/metrics`: the example setup doesn't use this address.
 - **MySQL and PostgreSQL** weren't run. The alert quality widget uses `json_extract` when details are chosen, which PostgreSQL doesn't have, so it should fail there.
 
 ## Open questions
 
-Questions 1 to 7 were tested with Keep's own routes and classes on a temporary SQLite database. The rest come from reading the code. More questions about the report are in [Classes: incident](../class/incident.md#open-questions).
+Questions 1 to 7 and 10 were tested with Keep's own routes and classes on a temporary SQLite database. Questions 8 and 9 were tested by running the web app's own code in a simulated browser, with a stand-in for the API. The rest come from reading the code. More questions about the report are in [Classes: incident](../class/incident.md#open-questions).
 
 1. **Should the report cover the newest incidents?** (UC-15) It takes the first 100 in order of creation, starting with the oldest (`keep/api/bl/incidents_bl.py:404`). In the test with 120 incidents, the newest 20 were missing. A tenant with more than 100 incidents always gets the same old ones.
 2. **Should the report use the user's filters?** (UC-15) Two faults add up:
@@ -225,8 +235,10 @@ Questions 1 to 7 were tested with Keep's own routes and classes on a temporary S
 5. **Should "Incidents" count deleted, suggested and hidden ones?** (UC-15) The dashboard counts all of them, and the report none.
 6. **Should Prometheus get the newest incidents?** (UC-15) `/metrics` sends the oldest 1,000. In the test with 1,003 incidents, the newest was missing. An incident name with a line break also made the whole answer unreadable for a Prometheus reader.
 7. **Which errors should users see?** (UC-15)
-   - A dashboard name that is already used, an unknown dashboard ID and an invalid period cause server errors.
+   - A dashboard name that is already used, an unknown dashboard ID and a period that doesn't contain dates cause server errors. A period that isn't JSON gives a 400.
    - The period has no limit. A request for the hours since 1990 took 48 seconds.
    - The text in `metrics.py` says to send the API key as `Bearer`. With `AUTH_TYPE=DB`, this was refused with 401. `X-API-KEY` works.
-8. **Should a renamed dashboard be saved correctly the second time?** (UC-15) The page keeps the old name in its address. After renaming and saving, saving again would try to create a new dashboard with the same name, and fail.
-9. **Should a failed report give a message?** (UC-15) The web app doesn't handle the error, and keeps showing "loading".
+8. **Should a renamed dashboard be saved correctly the second time?** (UC-15) The page keeps the old name in its address. In the test, renaming and saving worked, but saving again tried to create a new dashboard with the same name, and the user saw "Failed to save dashboard". Opening the dashboard again from the menu solves this.
+9. **Should a failed report give a message?** (UC-15) The web app doesn't handle the error (`keep-ui/features/incidents/incident-list/ui/incidents-report/use-report-data.ts:18`). In the test, it kept showing the loading sign.
+10. **Should the report work without a filter?** (UC-15) `cel` is optional in the API, but without it the word `None` becomes part of the filter (`keep/api/bl/incident_reports.py:327`). In the test, the report was then empty, without an error. The web app always sends a filter.
+11. **Should charts show old figures when loading fails?** (UC-15) A metric widget is saved together with its figures (`keep-ui/app/(keep)/dashboard/widget-types/metric/metric-widget-form.tsx:33`), and they are replaced only when new ones arrive (`keep-ui/app/(keep)/dashboard/GridLayout.tsx:69`). If the request fails, the chart therefore shows the figures from the last save, without a message. This comes from reading the code.
