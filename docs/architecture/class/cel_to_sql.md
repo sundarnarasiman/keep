@@ -1,6 +1,6 @@
 # Classes: cel_to_sql
 
-> Reverse engineered from commit `5c13a497` on 2026-12-27.
+> Reverse engineered from commit `5c13a497` on 2026-12-27. Checked again against commit `ccb53b8a` on 2026-12-28.
 
 ## Summary
 
@@ -225,7 +225,8 @@ Each of the three lists has its own `PropertiesMetadata`. Rules and workflow tri
 | | SQLite | MySQL | PostgreSQL |
 |---|---|---|---|
 | Date from an alert's JSON | Compared **as text** | Left to MySQL | Converted to a timestamp |
-| `==` on text | Exact | Depends on the collation, usually ignores upper and lower case | Exact |
+| `==` on text inside JSON, such as an alert's `name` | Exact | Exact | Exact |
+| `==` on text in a column, such as an alert's `source` | Exact | Depends on the collation, usually ignores upper and lower case | Exact |
 | `contains` and similar | Ignore case, for English letters | Ignore case | Ignore case |
 | Lists | `json_each` | `JSON_CONTAINS` | `@>` on `jsonb` |
 | Values for each filter | Limited to 50 in Python | Limited to 50 in SQL | Limited to 50 in SQL |
@@ -243,19 +244,22 @@ I ran these filters on an alert list in SQLite. The alerts were received on 1 Ja
 | `note != 'y'` | Leaves out alerts that have no `note` |
 | `severity <= 'critical' \|\| name == 'x'` | **Finds nothing**, although every alert fits |
 | `version == '2025-01-20'` | Finds nothing. Text that looks like a date is treated as one |
+| `'high' == severity`, value first | **Finds nothing**, although `severity == 'high'` finds two |
+| `name == source`, two fields | **Server error** |
+| `version == '2025-13-45'`, not a real date | **Server error** |
 | `note`, on its own | Finds nothing, although one alert has a `note`. `has(note)` works |
 
 ### Which errors users see
 
-- **400:** the text isn't valid CEL, or it uses a calculation such as `1 + 1`.
-- **500:** valid CEL that isn't supported, such as `name.matches('x')`, `size(name) > 3`, `'p' in source`, `name in []` or `a ? b : c`. Only the first kind is turned into a `CelToSqlException`.
+- **400:** the text isn't valid CEL, or it compares a calculation, such as `1 + 1 == 2`. Workflows also answer 400 for an unknown field.
+- **500:** valid CEL that isn't supported, such as `1 + 1` on its own, `name.matches('x')`, `size(name) > 3`, `'p' in source`, `name in []` or `a ? b : c`. Only the first kind is turned into a `CelToSqlException`.
 - **An empty list:** the database rejects the SQL, for alerts. See [question 1](../sequence/monitor-alerts.md#open-questions) in the sequence document. Incidents also give an empty list for an unknown field.
 
 ### Leftover code
 
 - `MemberAccessNode` and `MethodAccessNode` are marked in the code as no longer needed. `PropertyAccessNode.is_function_call` and `get_method_access_node` use a `value` field that no longer exists.
 - `remap_fields_configurations` has no callers.
-- `build_facet_selects` in `facets.py` does nothing.
+- `build_facet_selects` in `facets.py` and `_visit_property_path` in `CelToSqliteProvider` do nothing, and have no callers.
 
 ## Traceability
 
@@ -281,20 +285,22 @@ The incident and workflow lists (UC-11 and UC-14) use the same classes in the sa
 | `PropertiesMapper` | `keep/api/core/cel_to_sql/properties_mapper.py:78` |
 | Field mapping | `keep/api/core/cel_to_sql/properties_metadata.py:7`, `:12`, `:19`, `:34`, `:81` |
 | `DataType` | `keep/api/core/cel_to_sql/ast_nodes.py:215` |
-| Dates | `keep/api/core/cel_to_sql/sql_providers/sqlite.py:65`, `:93` |
+| Dates | `keep/api/core/cel_to_sql/sql_providers/sqlite.py:65`, `:93`, `keep/api/core/cel_to_sql/cel_ast_converter.py:358` |
+| Only the left side is replaced | `keep/api/core/cel_to_sql/properties_mapper.py:182` |
+| Errors turned into 400 | `keep/api/routes/alerts.py:226`, `keep/api/routes/incidents.py:204`, `keep/api/routes/workflows.py:230` |
 | `BaseFacetsQueryBuilder` | `keep/api/core/facets_query_builder/base_facets_query_builder.py:15` |
 | Running the counts | `keep/api/core/facets.py:57` |
 | Fields of alerts, incidents, workflows | `keep/api/core/alerts.py:42`, `keep/api/core/incidents.py:40`, `keep/api/core/workflows.py:28` |
-| Existing tests | `tests/cel_to_sql/test_cel_to_sql.py`, `tests/cel_to_sql/test_cel_to_ast.py`, `tests/cel_to_sql/test_order_by_exp.py` |
+| Existing tests | `tests/cel_to_sql/test_cel_to_sql.py`, `tests/cel_to_sql/test_cel_to_ast.py`, `tests/cel_to_sql/test_order_by_exp.py`, `tests/test_assignee_facet_filter.py`, `tests/e2e_tests/incidents_alerts_tests/` |
 
 ## Inferred
 
 - **"Leftover code"** is based on comments in the code and on searching for the names in `keep`.
-- **How MySQL compares text** depends on how the database is set up. MySQL and PostgreSQL weren't run. Only the SQL text made for them was checked.
+- **How MySQL compares text** comes from its documentation: text taken from JSON is case-sensitive. For ordinary columns, it depends on how the database is set up. MySQL and PostgreSQL weren't run. Only the SQL text made for them was checked.
 
 ## Open questions
 
-Questions 1 to 5 were tested by running the project's alert query on a temporary SQLite database, except where noted.
+Questions 1 to 5, 7 and 8 were tested by running the project's alert query on a temporary SQLite database, except where noted.
 
 1. **How should text from users be protected on its way into the SQL?** (UC-07) This is a security topic, so the [security details](../README.md#security-details) are kept out of this public document.
 2. **Should time ranges work within one day on SQLite?** (UC-07) SQLite is the default database. Dates in alerts look like `2026-01-01T01:00:00`, but are compared as text with `2026-01-01 23:00:00`, and `T` sorts after a space. The web app uses the same field for its time range, so "last 4 hours" shows all alerts from the start day, and an end time leaves out alerts from the last day.
@@ -303,3 +309,6 @@ Questions 1 to 5 were tested by running the project's alert query on a temporary
 5. **Should missing fields count as "not equal"?** (UC-07, UC-08) `note != 'y'` leaves out alerts without a `note`. Users who change alerts in bulk by filter may miss some.
 6. **Should time zones be respected?** (UC-07) `12:00:00+02:00` becomes `12:00:00`, so the offset is lost. The web app always sends UTC, so this affects filters typed by hand and API users.
 7. **Should unsupported expressions give a clear message?** They cause a server error today, and `/cel/validate` doesn't point to the problem either.
+8. **Should a filter also work with the value first, or with two fields?** (UC-07) `PropertiesMapper` replaces a field name only on the left side (`keep/api/core/cel_to_sql/properties_mapper.py:182`).
+   - `'high' == severity` is valid CEL, but the name `severity` reaches the database unchanged. The database rejects it, and the user sees an empty list.
+   - `name == source` causes a server error.
