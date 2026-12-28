@@ -1,6 +1,6 @@
 # Low-level design: rulesengine
 
-> Reverse engineered from commit `26466bef` on 2026-12-26.
+> Reverse engineered from commit `26466bef` on 2026-12-26. Checked again against commit `b2ff6a65` on 2026-12-28.
 
 ## Summary
 
@@ -58,6 +58,8 @@ flowchart TB
 
 The important path is the one from "types don't fit" to the error. It ends the check for the whole rule, including conditions that already matched.
 
+Conditions that contain `null` cause a further problem in rules with `create_on = all`. See [Correlate alerts](../sequence/correlate-alerts.md#matching).
+
 ## Algorithms
 
 ### Reading a rule (`_check_if_rule_apply`)
@@ -81,11 +83,11 @@ Severity and source are also read differently from saved views. See [Two ways of
 
 1. For each field in `grouping_criteria`, follow the dots into the alert.
 2. Join lists with commas.
-3. If there are no fields, or any value is empty, use the group `none`.
+3. If there are no fields, or any value is missing (`None`), use the group `none`. Empty text isn't treated as missing: it makes its own group with an empty name.
 4. For multi-level rules, use only the first field. It must hold a set of named items, and each item gives one group, taken from `multi_level_property_name`.
 5. The caller joins the values with commas to make `rule_fingerprint`.
 
-A number, or a missing parent field, raises an error here. See [open question 1](../sequence/correlate-alerts.md#open-questions) in the sequence document.
+A number, a missing parent field, or a multi-level item without `multi_level_property_name` raises an error, here or when the values are joined. See [open question 1](../sequence/correlate-alerts.md#open-questions) in the sequence document.
 
 ### Choosing the incident (`get_incident_for_grouping_rule`)
 
@@ -93,13 +95,18 @@ A number, or a missing parent field, raises an error here. See [open question 1]
 2. Treat it as expired if it is resolved, merged or deleted.
 3. Otherwise, treat it as expired if its newest alert event is more than `timeframe` seconds old. An alert that is already in the incident has just been saved, so it always [keeps the incident open](../sequence/correlate-alerts.md#diagram-2-finding-or-starting-an-incident).
 
+If there is no incident to use, a new one is started only when both of these are true (`keep/rulesengine/rulesengine.py:326`):
+
+- The alert is `firing`.
+- The alert isn't one that a maintenance window held back and that has been resolved since. This matters only with `MAINTENANCE_WINDOW_ALERT_STRATEGY=recover_previous_status` (`keep/rulesengine/rulesengine.py:121`).
+
 `timeframe` is always in seconds. `timeunit` is stored, but no code was found that uses it when checking rules.
 
 ### Naming (`_get_or_create_incident`)
 
-- Without a template, the incident gets the rule's name. With `multi_level`, the group is added in front.
+- Without a template, the incident gets the rule's name. With `multi_level`, the group is added in front, also when there is a template.
 - With a template, each `{{ alert.field }}` is replaced with the alert's value, or `N/A` if it is missing.
-- **Later alerts rebuild the name** from all alerts in the incident, joining different values with commas.
+- **Later alerts rebuild the name** from all alerts in the incident, joining different values with commas. For `multi_level` rules, this **removes the group from the name** (see [open question 6](#open-questions)).
 - A template without any variables is ignored for the first alert, and used from the second one on.
 - `incident_prefix` adds the prefix and the incident's running number in front.
 
@@ -135,8 +142,8 @@ Settings for application incidents are in [Correlate alerts](../sequence/correla
 |---|---|---|
 | Checking a rule against an alert | Any error | Logs it, and moves to the next alert |
 | Checking, when CEL raises `ValueError` without "Invalid name" | Caught, but not skipped | Continues with the result of the previous check. If there was none, the whole run stops. [A very large number in an alert causes this](../class/rulesengine.md#values-that-cel-cant-read) |
-| Working out the group, the name, or the incident | **Nothing** | Stops `run_rules`. `process_event` logs it, and the remaining rules are skipped |
-| Saving the incident | `StaleDataError` | Tries up to 3 times |
+| Working out the group, the name, or the incident, and checking an incident's earlier alerts again for `create_on = all` | **Nothing** | Stops `run_rules`. `process_event` logs it, and the remaining rules are skipped |
+| Saving the incident | `StaleDataError`, when another process changed it at the same time | Undoes the changes and tries again, up to 3 times. **The changes aren't made again,** so they are lost (see [open question 7](#open-questions)) |
 | Creating the incident | Database errors | Tries up to 3 times |
 | Starting workflows | Any error | Logged by `IncidentBl` |
 
@@ -145,8 +152,9 @@ When investigating a rule that doesn't work, search the logs for `Failed to eval
 ## Concurrency
 
 - **`RulesEngine` can be used from several threads,** because each caller creates its own.
-- **Creating incidents isn't protected.** Two alerts for the same group, processed at the same time, can both find no incident and each create one. No unique rule or lock prevents it.
-- **Changing rules is protected.** `correlation_rule_session` lets one process at a time change a tenant's rules. SQLite and PostgreSQL lock the tenant row, and MySQL uses a named lock.
+- **Creating incidents isn't protected.** Two alerts for the same group, processed at the same time, can both find no incident and each create one. No unique rule or lock prevents it. See [open question 5](../sequence/correlate-alerts.md#open-questions) in the sequence document, where this was tested.
+- **Changing rules is protected.** `correlation_rule_session` lets one process at a time change a tenant's rules. SQLite and PostgreSQL lock the tenant row, and MySQL uses a named lock. On MySQL, a request that waits more than 10 seconds for the lock fails with an error.
+- **`run_rules` needs a session,** although the parameter looks optional. Without one, a matching alert raises an `AttributeError`.
 - `run_rules` works in the caller's database session and commits it several times. Don't pass a session with unfinished changes that you might want to undo.
 
 ## How rules are checked when saved
@@ -157,6 +165,7 @@ When investigating a rule that doesn't work, search the logs for `Failed to eval
 | The CEL can be read | **No** | Yes |
 | `resolveOn`, `createOn` and `timeUnit` have known values | **No** | Yes |
 | Grouping fields aren't empty text | **No** | Yes |
+| A multi-level rule has `multi_level_property_name` | **No** | Yes |
 | The name is unique | Only against rules from files | Yes |
 
 The file check uses a different CEL reader from `RulesEngine`, so an accepted rule can still fail when it runs.
@@ -165,7 +174,7 @@ The file check uses a different CEL reader from `RulesEngine`, so an accepted ru
 
 | To add | Where | Watch out for |
 |---|---|---|
-| A rule option | `Rule`, `RuleCreateDto.rule_fields`, `update_rule` in both `routes/rules.py` and `db.py`, the web app's rule form, and a migration | Creating and updating use different code. The update request isn't checked by `RuleCreateDto` |
+| A rule option | `Rule`, `RuleCreateDto.rule_fields`, `update_rule` in both `routes/rules.py` and `db.py`, the web app's rule form, and a migration | Creating and updating use different code. The update request isn't checked by `RuleCreateDto`. It also needs `requireApprove`: without it, saving failed in the test. The web app always sends it |
 | A way to resolve | `ResolveOn` and `IncidentBl.resolve_incident_if_require` | `check_incident_resolution` and `TopologyProcessor` have their own versions |
 | A way to create | `CreateIncidentOn` and `_run_cel_rules` | Unknown values never show the incident |
 | A change to how CEL is read | `_check_if_rule_apply` and `filter_alerts` | Workflows, maintenance windows and the lists in the web app read CEL in their own ways |
@@ -177,12 +186,13 @@ The file check uses a different CEL reader from `RulesEngine`, so an accepted ru
 | Matching, grouping, expiry, candidates | `tests/test_rules_engine.py` |
 | Names, templates, prefixes, assignee | `tests/test_rules_engine.py` |
 | Threshold and automatic resolution | `tests/test_rules_engine.py` |
-| `filter_alerts` | `tests/test_alert_evaluation.py`, `tests/test_rules_engine.py` |
+| Comparing as text | `tests/test_alert_evaluation.py` |
+| `filter_alerts` | `tests/test_alert_evaluation.py`, `tests/test_rules_engine.py`, `tests/test_search_alerts.py` |
 | Rule endpoints | `tests/test_rules_api.py` |
 | Rules from files, and locking | `tests/test_correlation_rules_provisioning.py` |
 | Application incidents | `tests/test_topology.py`, two tests |
 
-**No tests were found for:** severity compared with `>` or `<` in a rule, "or" conditions with missing fields, grouping by a number, parallel creation of incidents, or a full run of `TopologyProcessor`. Add tests before changing any of these.
+**No tests were found for:** severity compared with `>` or `<` in a rule, "or" conditions with missing fields, grouping by a number, multi-level rules when they run, retries when saving an incident, parallel creation of incidents, or a full run of `TopologyProcessor`. Add tests before changing any of these.
 
 ```bash
 poetry run pytest tests/test_rules_engine.py tests/test_rules_api.py tests/test_alert_evaluation.py --non-integration
@@ -219,6 +229,7 @@ poetry run pytest tests/test_rules_engine.py tests/test_rules_api.py tests/test_
 | Naming | `keep/rulesengine/rulesengine.py:227`, `:249`, `:302`, `:338` |
 | Conditions met together | `keep/rulesengine/rulesengine.py:361` |
 | Choosing and creating the incident | `keep/api/core/db.py:2496`, `:2532` |
+| Saving the incident, with retries | `keep/rulesengine/rulesengine.py:180` |
 | Linking alerts | `keep/api/core/db.py:4489` |
 | Protecting rule changes | `keep/api/core/db.py:2231`, `:2248` |
 | Creating and updating rules | `keep/api/routes/rules.py:53`, `:125`, `keep/api/core/db.py:2321`, `:2381` |
@@ -229,14 +240,15 @@ poetry run pytest tests/test_rules_engine.py tests/test_rules_api.py tests/test_
 
 - **"Before you change something"** is advice drawn from the code, not a project rule.
 - **"No tests were found"** is based on reading the test names and searching for the terms.
-- **Duplicate incidents from parallel processing** follow from there being no lock. This wasn't tested.
 
 ## Open questions
 
-Questions 1 to 3 were tested by running the methods, taken from the source file, with the project's version of `cel-python`. The rest come from reading the code. More questions are in [Correlate alerts](../sequence/correlate-alerts.md#open-questions) and [Classes](../class/rulesengine.md#open-questions).
+Questions 1 to 3 were tested by running the methods with the project's version of `cel-python`. Questions 6 and 7 were tested by running `RulesEngine` on a temporary SQLite database. In question 7, the save conflict was forced. Questions 4 and 5 come from reading the code. More questions are in [Correlate alerts](../sequence/correlate-alerts.md#open-questions) and [Classes](../class/rulesengine.md#open-questions).
 
 1. **Should an "or" rule fail when one field is missing?** `(service == "web") || (severity == "high")` doesn't match a `high` alert that has no service, although its second condition is true (`keep/rulesengine/rulesengine.py:508`). Alerts from different tools often lack some fields, so this may be common.
 2. **Should special characters in an alert stop the rules?** With the name template `Disk {{alert.path}}` and the value `C:\data`, naming raised an error (`keep/rulesengine/rulesengine.py:338`). It isn't caught, so the remaining rules would be skipped too.
 3. **Should equal values be left out of names?** With `{{alert.service}} on {{alert.host}}` and the value `web` for both, the first alert gave `web on web`, but the next one changed it to `web on ` (`keep/rulesengine/rulesengine.py:290`).
 4. **Should the API check the CEL when saving a rule?** Rules from files are checked, but the API accepts any text, and the mistake appears only in the logs.
 5. **Is `timeunit` needed?** It is required when saving a rule, but doesn't seem to affect anything. The request field for the time window is called `timeframeInSeconds`, so the unit may only be there for display.
+6. **Should a multi-level incident lose its group from the name?** (UC-09) With the template `Down {{alert.name}}`, the first alert gave `John - Down m1`. The second changed it to `Down m1,m2`, so incidents for different groups can no longer be told apart by name (`keep/rulesengine/rulesengine.py:302`, `:343`).
+7. **Should an incident stay hidden after a save conflict?** (UC-09, UC-13) When the first save fails because another process changed the incident, undoing it also undoes `is_visible`. In the test, the incident stayed hidden, but workflows were still told that it had been created (`keep/rulesengine/rulesengine.py:180`, `:202`). The next matching alert may show it.

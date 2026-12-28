@@ -177,13 +177,13 @@ sequenceDiagram
 - Keep compares `threshold` with the larger of two numbers: how many different alerts are in the incident, and how many events they have had since they were last resolved. One alert that fires five times can therefore meet a threshold of five. Exact duplicates don't count, because they are removed before this step.
 - **For the event that starts the incident, only the number of alerts counts.** In a test with a threshold of 3, an alert that had already fired three times before the rule existed started a hidden incident. The incident became visible with the next event.
 - With `KEEP_CALCULATE_START_FIRING_TIME_ENABLED=false`, repeats don't count at all.
-- While an incident is hidden, no workflow events are sent and it isn't in the incident list.
+- While an incident is hidden, no workflow events are sent (except after a [save conflict](#saving-and-failures)), and it isn't in the incident list.
 
 ### Saving and failures
 
 - **There is no single transaction.** Creating the incident, linking the alert, making it visible and resolving it are saved separately. A failure in between can leave a hidden incident, which the next matching alert picks up.
 - **An error in a condition skips that alert for that rule only.** An error in a later step, such as working out the group, stops the whole run. `process_event` logs it, and the remaining rules aren't checked for that delivery. The alert itself is already saved.
-- **Some database errors are retried** up to three times, including conflicts when two processes update the same incident.
+- **Some database errors are retried** up to three times, including conflicts when two processes update the same incident. After such a conflict, the incident can stay hidden although workflows are told it was created. See the [low-level design](../lld/rulesengine.md#open-questions), question 7.
 
 ### Application incidents
 

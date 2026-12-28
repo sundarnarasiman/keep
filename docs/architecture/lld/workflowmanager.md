@@ -1,6 +1,6 @@
 # Low-level design: workflowmanager
 
-> Reverse engineered from commit `f68c6c58` on 2026-12-26.
+> Reverse engineered from commit `f68c6c58` on 2026-12-26. Checked again against commit `b2ff6a65` on 2026-12-28.
 
 ## Summary
 
@@ -64,6 +64,7 @@ flowchart TB
     useall["Join all conditions with and"]
     evalif["Render, then evaluate<br/>with asteval"]
     met{"True?"}
+    alias["Fill in the aliases"]
     throttle{"Throttled?"}
     render["render_context<br/>fill in the parameters"]
     callTool["provider.query or provider.notify"]
@@ -80,7 +81,7 @@ flowchart TB
     hasif -->|"no"| useall --> evalif
     evalif --> met
     met -->|"no"| skip
-    met -->|"yes, or nothing to check"| throttle
+    met -->|"yes, or nothing to check"| alias --> throttle
     throttle -->|"yes"| skip
     throttle -->|"no"| render --> callTool --> failed
     failed -->|"no"| save --> ok
@@ -126,7 +127,9 @@ Together with `workflow_id`, these three must be unique.
 | `steps`, `actions` | Results of earlier steps and actions. Both names refer to the same data |
 | `foreach` | The current item in a loop |
 | `consts`, `vars`, `aliases`, `inputs`, `secrets` | Values from the workflow, the step, the user or the secret store |
-| `last_workflow_results`, `last_workflow_run_time` | The last successful run within the past day |
+| `last_workflow_results`, `last_workflow_run_time` | The last successful run within the past day. Loaded only if the workflow mentions them |
+| The alias of a condition | Whether that condition was met |
+| `fn` | Helpers such as `{{#fn.na}}{{ alert.team }}{{/fn.na}}`, which gives `N/A` if the value is missing. The others are `default`, `upper`, `lower` and `strip` |
 
 `set_step_vars` also copies step variables into `secrets`, so a variable replaces a secret with the same name.
 
@@ -142,8 +145,10 @@ Together with `workflow_id`, these three must be unique.
    - Severity is compared as a number, so `severity > "info"` works.
    - A CEL error means no match.
 3. Copy the alert's enrichments onto the event.
-4. If `only_on_change` or `severity_changed` is set, skip it when a listed field equals the previous event's value.
+4. If `only_on_change` or `severity_changed` is set, skip it when any listed field equals the previous event's value.
 5. Parse the workflow again and add it to the queue.
+
+**One alert object is shared** by all workflows it starts. In the test, `severity_change`, set for one workflow, was also visible in another.
 
 **Cost:** each batch of events parses all enabled workflows, and each parse loads the installed tools. Time grows with the number of workflows, even when none match.
 
@@ -162,8 +167,16 @@ Accepts a number of seconds, or text ending in `m`, `h` or `d`. Anything else, i
 ### Filling in templates (`IOHandler`)
 
 1. Replace `{{ }}` with values, repeating up to 10 times if the result contains more `{{ }}`.
-2. If a name is missing and safe mode is on, raise `RenderException`. Step parameters use safe mode; conditions don't.
+2. If a name is missing and safe mode is on, raise `RenderException`. Step parameters use safe mode; conditions don't. An `fn` helper or an inverted section (`{{^`) turns safe mode off for the whole text, so other missing names in it are no longer noticed.
 3. Find `keep.*` function calls and run them.
+
+A step parameter can also be written with `key`, `safe` and `default`. For a missing name, the test gave:
+
+| `safe` | `default` | Result |
+|---|---|---|
+| `false` | `x` | `x` |
+| `true` | `x` | `RenderException`. The default isn't used |
+| Either | None | **An unclear `AttributeError`** (`'NoneType' object has no attribute 'startswith'`) |
 
 ### Saving a workflow (`add_or_update_workflow`)
 
@@ -175,7 +188,7 @@ Accepts a number of seconds, or text ending in `m`, `h` or `d`. Anything else, i
 
 | Setting | Default | Effect | Read in |
 |---|---|---|---|
-| `SCHEDULER` | `true` | Starts the scheduler in API processes | `keep/api/api.py` |
+| `SCHEDULER` | `true` | Starts the scheduler in API processes. ARQ workers always start it | `keep/api/api.py` |
 | `KEEP_MAX_WORKFLOW_WORKERS` | 20 | Size of the thread pool, including the loop | `workflowscheduler.py` |
 | `WORKFLOWS_INTERVAL_ENABLED` | `true` | Runs timed workflows. Must be exactly `true` | `workflowscheduler.py` |
 | `KEEP_READ_ONLY` | `false` | Adds a 3-second wait to each run, for demos | `workflowscheduler.py` |
@@ -183,9 +196,10 @@ Accepts a number of seconds, or text ending in `m`, `h` or `d`. Anything else, i
 | `AUTH_TYPE` | No login | Blocks `PREMIUM_PROVIDERS` on hosted login types | `workflowmanager.py` |
 | `KEEP_USE_PROVIDER_CACHE` | Off | Reuses loaded tools. [Any text turns it on](../class/workflowmanager.md#open-questions) | `parser.py` |
 | `KEEP_PROVIDERS_FILE`, `KEEP_ACTIONS_FILE` | `providers.yaml`, `actions.yaml` | Extra tools and reusable actions, if the files exist | `parser.py` |
-| `KEEP_SECURE_EVAL` | `false` | Allows only plain values when evaluating template data | `iohandler.py` |
-| `KEEP_WORKFLOWS_DIRECTORY`, `KEEP_WORKFLOW` | Not set | Workflows created at startup. Setting both is an error | `workflowstore.py` |
+| `KEEP_SECURE_EVAL` | `false` | Allows only plain values when evaluating template data. Always on with `AUTH_TYPE=auth0` | `iohandler.py` |
+| `KEEP_WORKFLOWS_DIRECTORY`, `KEEP_WORKFLOW` | Not set | Workflows created at startup. Setting both is an error. Removing both deletes the workflows created this way | `workflowstore.py` |
 | `KEEP_STORE_WORKFLOW_LOGS` | `true` | Saves logs to the database | `keep/api/logging.py` |
+| `KEEP_EMAILS_ENABLED`, `KEEP_PLATFORM_URL` | `false`, Keep's own website | Emails the workflow's author when it starts to fail. The address is used for the link in the email | `workflowscheduler.py` |
 
 These limits are fixed in the code: 2 hours for any run and 60 minutes for a timed run (`keep/api/core/db.py:110`), and one check for overdue runs every 100 rounds.
 
@@ -195,8 +209,9 @@ These limits are fixed in the code: 2 hours for any run and 60 minutes for a tim
 |---|---|---|
 | `_get_workflow_from_store` | Any loading error | Logs a warning and skips the workflow |
 | `insert_events` | Errors when evaluating CEL | Skips the trigger |
-| `insert_events` | CEL that doesn't compile | **Not caught.** The rest of the batch isn't checked. The caller logs it |
+| `insert_events` | CEL that doesn't compile, a field in `only_on_change` that the alert doesn't have, or a whole number of 2^63 or more in the alert | **Not caught.** The rest of the batch isn't checked. The caller logs it |
 | `_handle_event_workflows` | Loading errors, duplicate runs, enrichment errors | Records the status, or puts the item back |
+| `_handle_event_workflows` | A duplicate run with the `nonparallel` strategy, or a loading error for an item that was put back | **Not handled.** There is no run to record the status for, so this raises an error and ends the round. See [question 1](../sequence/run-workflows.md#open-questions) of the sequence document |
 | `_run_workflow` in the scheduler | Any error | Marks the run `error` |
 | `_run_workflow` in the manager | Any error | Runs `on_failure`, then raises it again |
 | `Step._run_foreach` | An error for one item | Logs it and continues |
@@ -232,6 +247,7 @@ All start with `keep_workflows_`: `executions_total`, `execution_errors_total`, 
 - `execution_status_total` is increased only when a run raises an error, always with the status `error`. It never counts successes.
 - `execution_step_duration_seconds` is defined but never filled in.
 - `executions_total` counts timed runs as `incident`.
+- `queue_size` has a label for the tenant, but its value is the whole queue of the process.
 
 ## Tests
 
@@ -240,11 +256,12 @@ All start with `keep_workflows_`: `executions_total`, `execution_errors_total`, 
 | Manual runs, `continue_on_error` | `tests/test_workflowmanager.py` |
 | Whole runs, `on_failure`, incident triggers, permissions | `tests/test_workflow_execution.py` |
 | Trigger filters | `tests/test_workflow_filters.py`, `tests/test_workflow_cel_filter.py`, `tests/test_workflow_severity_comparisons.py` |
-| Steps, conditions, templates, context | `tests/test_steps.py`, `tests/test_conditions.py`, `tests/test_iohandler.py`, `tests/test_contextmanager.py` |
+| Steps, conditions, templates, context | `tests/test_steps.py`, `tests/test_conditions.py`, `tests/test_iohandler.py`, `tests/test_contextmanager.py`, `tests/test_workflows.py` |
 | YAML and provisioning | `tests/test_parser.py`, `tests/test_workflowstore.py` |
-| Loading secrets only when needed | `tests/test_workflow_secrets_lazy_load.py` |
+| Loading secrets only when needed, and their names | `tests/test_workflow_secrets_lazy_load.py`, `tests/test_workflow_secret_names.py` |
+| Requests, updates | `tests/test_workflow_api.py`, `tests/test_workflows_update.py` |
 
-**No tests were found for:** the three run strategies and the database lock, timed workflows, overdue runs, throttles, and rendering in several threads. Add tests before changing any of these.
+**No tests were found for:** the three run strategies and the database lock, timed workflows, overdue runs, throttles, emails about failed runs, and rendering in several threads. Add tests before changing any of these.
 
 `tests/fixtures/workflow_manager.py` provides a running manager, and helpers that wait for a run to finish.
 
@@ -274,6 +291,8 @@ poetry run pytest tests/test_workflowmanager.py tests/test_workflow_execution.py
 | Element | Source |
 |---|---|
 | Matching | `keep/workflowmanager/workflowmanager.py:287` |
+| Errors that aren't caught | `keep/workflowmanager/workflowmanager.py:426`, `:441`, `:497` |
+| Emails about failed runs | `keep/workflowmanager/workflowscheduler.py:727` |
 | Adding items to the queue | `keep/workflowmanager/workflowmanager.py:166`, `:586`, `keep/workflowmanager/workflowscheduler.py:337`, `:537` |
 | Emptying the queue | `keep/workflowmanager/workflowscheduler.py:412` |
 | Main loop | `keep/workflowmanager/workflowscheduler.py:649` |
@@ -297,7 +316,7 @@ poetry run pytest tests/test_workflowmanager.py tests/test_workflow_execution.py
 
 ## Open questions
 
-Question 1 was tested by running the rendering functions in two threads. The rest come from reading the code. More questions about this module are in [Run workflows](../sequence/run-workflows.md#open-questions) and [Classes](../class/workflowmanager.md#open-questions).
+Question 1 was tested by running the rendering functions in two threads. Question 3, and the behaviour of `safe` and `default` in steps, were tested by running `insert_events` and `IOHandler`. The rest come from reading the code. More questions about this module are in [Run workflows](../sequence/run-workflows.md#open-questions) and [Classes](../class/workflowmanager.md#open-questions).
 
 1. **Can one workflow's mistake make another one fail?** Missing template names are found by redirecting `sys.stderr`, which all threads share (`keep/iohandler/iohandler.py:476`). In the test, two templates were rendered at the same time, and only one had a missing name:
    - The correct template failed with the other one's error.
@@ -305,7 +324,10 @@ Question 1 was tested by running the rendering functions in two threads. The res
    - `sys.stderr` stayed redirected afterwards, so later error output from the process could be lost.
 
    The timing was arranged to make this happen. In normal use it would depend on two workflows rendering at the same moment.
-2. **Should `safe` and `default` work for actions?** Steps receive parameters after `parse_provider_parameters`, but actions receive the original ones (`keep/parser/parser.py:671`). A parameter written with `key`, `safe` and `default` would therefore work in a step but not in an action.
-3. **Should one invalid trigger affect other workflows?** CEL that doesn't compile isn't caught in `insert_events`, so the remaining workflows aren't checked for those alerts (`keep/workflowmanager/workflowmanager.py:426`).
+2. **Should `safe` and `default` work for actions?** Steps receive parameters after `parse_provider_parameters`, but actions receive the original ones (`keep/parser/parser.py:671`). A parameter written with `key`, `safe` and `default` would therefore work in a step but not in an action. In a step, `safe: true` turns the default off, which is easy to get wrong. See [the table above](#filling-in-templates-iohandler).
+3. **Should one invalid trigger or alert affect other workflows?** (UC-13) Three errors aren't caught in `insert_events`. In the tests, each of them ended the check, so later workflows didn't start, even for other alerts in the same batch:
+   - CEL that doesn't compile (`keep/workflowmanager/workflowmanager.py:426`)
+   - an alert with a whole number of 2^63 or more (`keep/workflowmanager/workflowmanager.py:441`)
+   - a field in `only_on_change` that the alert doesn't have (`keep/workflowmanager/workflowmanager.py:497`)
 4. **Should saving a workflow check that it works?** The code has a note to do so (`keep/api/core/db.py:525`).
 5. **Should runs that were put back keep their label?** An incident run that is put back in the queue would be recorded as `type:alert` (`keep/workflowmanager/workflowscheduler.py:486`).
