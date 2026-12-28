@@ -141,6 +141,8 @@ I ran `check_if_match_and_enrich` on an alert with the service `webhook`, unless
    - `suppress` off: the alert is dropped, and only an activity entry is kept.
    - `suppress` on: the alert continues, with a different status.
 
+**Filters on `severity` never match,** and a mistake in a window's CEL makes every delivery fail. See the [class document](../class/tasks.md#open-questions), questions 5 and 6.
+
 ### Replacing a service map
 
 `process_topology` deletes the provider's dependencies and services, saves, and then creates the new ones. Between the two saves, the services are missing for other users. An empty import changes nothing. See also [question 1](../03-database-model.md#open-questions) in the database model.
@@ -157,7 +159,7 @@ Settings for the main flow are in [Receive an alert](../sequence/receive-alerts.
 | `KEEP_CALCULATE_START_FIRING_TIME_ENABLED` | `true` | Calculates start times and counters |
 | `ELASTIC_ENABLED` | `false` | Also saves alerts to Elasticsearch |
 | `WATCHER`, `MAINTENANCE_WINDOWS` | `false` | Runs the watcher when Redis is off |
-| `KEEP_WATCHER_LAPSED_TIME` | 60 seconds | Time between checks |
+| `KEEP_WATCHER_LAPSED_TIME` | 60 seconds | Time between checks without Redis. With Redis they run once a minute, and [values above 60 cause a problem](../class/tasks.md#open-questions) |
 | `PUSHER_POLLING_INTERVAL` | 15 seconds | Shortest time between browser messages of one type |
 
 Most switches in `process_event_task.py` are compared with the exact text `true`, so `True` or `1` turns them off.

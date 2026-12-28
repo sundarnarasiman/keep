@@ -1,6 +1,6 @@
 # Classes: tasks
 
-> Reverse engineered from commit `ef8083fd` on 2026-12-26.
+> Reverse engineered from commit `ef8083fd` on 2026-12-26. Checked again against commit `90304a91` on 2026-12-28.
 
 ## Summary
 
@@ -126,7 +126,7 @@ classDiagram
     class EnrichmentEvent
     class EnrichmentLog
 
-    EnrichmentsBl "1" *-- "1" ElasticClient
+    EnrichmentsBl "1" *-- "0..1" ElasticClient
     EnrichmentsBl ..> ExtractionRule : runs
     EnrichmentsBl ..> MappingRule : runs
     EnrichmentsBl ..> AlertEnrichment : saves
@@ -159,7 +159,7 @@ classDiagram
     process_watcher_task ..> MaintenanceWindowsBl : 1 restores alerts
     process_watcher_task ..> DismissalExpiryBl : 2 ends dismissals
     MaintenanceWindowsBl ..> MaintenanceWindowRule : reads
-    MaintenanceWindowsBl ..> RulesEngine : checks restored alerts
+    MaintenanceWindowsBl ..> RulesEngine : run_rules and filter_alerts
     MaintenanceWindowsBl ..> WorkflowManager : queues restored alerts
 ```
 
@@ -168,9 +168,9 @@ classDiagram
 ### process_event
 
 - **The one path for all alerts.** It is called by the webhook endpoints (through a thread pool or an ARQ worker), by pulling, by `process_incident`, and by workflows that create alerts through the `keep` provider.
-- It creates new `EnrichmentsBl`, `MaintenanceWindowsBl`, `AlertDeduplicator` and `RulesEngine` objects for each delivery. Only `WorkflowManager` and `NotificationCache` are shared.
+- It creates new `EnrichmentsBl`, `MaintenanceWindowsBl`, `AlertDeduplicator` and `RulesEngine` objects for each delivery. Only `WorkflowManager` and `NotificationCache` are shared, by everything in the same process.
 - `ctx` is empty except in an ARQ worker. An empty `ctx` means no retries.
-- It returns the alerts that were saved, without full duplicates.
+- It returns the alerts that were saved, without full duplicates, but **only if it can send live updates**. Without Pusher, or with `notify_client=False`, it returns nothing, even though the alerts were saved. `process_incident` depends on this result, see [question 3](#open-questions).
 
 ### process_incident and process_topology
 
@@ -182,6 +182,7 @@ classDiagram
 
 - It has two jobs: marking repeated alerts, and managing the rules for the API.
 - If there is no custom rule, it builds a default one that ignores only `lastReceived`. The default isn't stored.
+- It compares each alert with the last one saved before the delivery. In a test, the same alert twice in one delivery was saved twice.
 - `fingerprint_fields` are applied earlier, by the provider class in `format_alert`, not here.
 
 ### EnrichmentsBl
@@ -190,14 +191,30 @@ classDiagram
 - It keeps a list of log lines in memory until the enrichment event is saved.
 - `check_incident_resolution` is about incidents, not details. `IncidentBl` has its own version for new events.
 
+### MaintenanceWindowsBl
+
+`check_if_alert_in_maintenance_windows` compares an alert with every active window. I ran `process_event` with different windows, all set to `suppress`:
+
+| Window filter | Alert | Result |
+|---|---|---|
+| `name.contains("s")` | Name matches | Silenced |
+| `source == "x"` | Source matches | Silenced |
+| `severity == "critical"` | `critical` | **Not silenced** |
+| `severity >= "high"` | `critical` | **Not silenced** |
+| `name.contains("s") && severity == "critical"` | Both match | **Not silenced** |
+
+`evaluate_cel` turns the severity in the filter into a number, but leaves the severity in the alert as text. Comparing them fails, which is logged and counts as "no match". See [question 5](#open-questions).
+
 ### The watcher
 
 - **With Redis,** ARQ workers run it once a minute. No setting is needed.
+  - `KEEP_WATCHER_LAPSED_TIME` doesn't change how often it runs here, only at which second. See [question 7](#open-questions) for values above 60.
+  - The settings below also add one job to a queue called `maintenance`, but no worker reads that queue.
 - **Without Redis,** it runs only if turned on: `WATCHER=true`, or `MAINTENANCE_WINDOWS=true` together with `MAINTENANCE_WINDOW_STRATEGY=recover_previous_status`. It is then a loop inside each API process, and a lock file lets one of them work at a time. See open question 1.
 
 ### NotificationCache
 
-- One object per process. It remembers when each type of message was last sent to each tenant, and allows one every 15 seconds.
+- One object per process. It remembers when each type of message was last sent to each tenant, and allows one every 15 seconds (`PUSHER_POLLING_INTERVAL`).
 
 ## Traceability
 
@@ -223,16 +240,18 @@ classDiagram
 |---|---|
 | `process_event` and its steps | `keep/api/tasks/process_event_task.py:662`, `:361`, `:130`, `:863` |
 | Called by workflows | `keep/providers/keep_provider/keep_provider.py:609` |
-| `process_incident` | `keep/api/tasks/process_incident_task.py:15`, `:54` |
+| Result depends on Pusher | `keep/api/tasks/process_event_task.py:584` |
+| `process_incident` | `keep/api/tasks/process_incident_task.py:15`, `:54`, `:107` |
 | `process_topology` | `keep/api/tasks/process_topology_task.py:22` |
 | `async_process_watcher` | `keep/api/tasks/process_watcher_task.py:13`, `:47` |
 | When the watcher starts | `keep/api/api.py:164`, `keep/api/arq_worker.py:160` |
+| The queue that workers read | `keep/api/arq_worker_gunicorn.py:33` |
 | `NotificationCache` | `keep/api/tasks/notification_cache.py:9` |
 | `AlertDeduplicator` | `keep/api/alert_deduplicator/alert_deduplicator.py:32`, `:260` |
 | `DeduplicationRuleDto` | `keep/api/models/alert.py:388` |
 | `EnrichmentsBl` | `keep/api/bl/enrichments_bl.py:91`, `:1003` |
 | `ElasticClient` | `keep/api/core/elastic.py:15` |
-| `MaintenanceWindowsBl` | `keep/api/bl/maintenance_windows_bl.py:33` |
+| `MaintenanceWindowsBl` | `keep/api/bl/maintenance_windows_bl.py:33`, `:48`, `:121` |
 | `DismissalExpiryBl` | `keep/api/bl/dismissal_expiry_bl.py:22` |
 | Number of API processes | `keep/api/config.py:26` |
 
@@ -240,15 +259,23 @@ classDiagram
 
 - **Showing files as boxes** is a choice made for this document, because the module has almost no classes.
 - **The effect on real API requests** in question 1 follows from the test, which used stand-ins for the watcher's work and a shorter interval.
+- **A blocked worker** in question 7 follows from ARQ's code. Only the function that finds the next run was tested, not a whole worker.
 
 ## Open questions
 
-Question 1 was tested by running the watcher function in two processes. The rest come from reading the code. More questions about this flow are in [Receive an alert](../sequence/receive-alerts.md#open-questions).
+Question 1 was tested by running the watcher function in two processes. Questions 2, 3, 5 and 6 were tested by running `process_event` or `process_incident` on a temporary SQLite database, and question 7 with the function from ARQ 0.26.3. Question 4 comes from reading the code. More questions about this flow are in [Receive an alert](../sequence/receive-alerts.md#open-questions).
 
 1. **Can the watcher freeze the API?** (UC-06, UC-08) Without Redis, each API process waits for the lock file in a way that blocks everything else in that process, and starts waiting again as soon as the wait times out (`keep/api/tasks/process_watcher_task.py:47`, `:65`).
    - In the test, one process kept working normally. The other was frozen for 11.1 of 12 seconds, from its first wait until the test ended.
    - Keep starts 4 API processes by default, so 3 of them could stop answering.
    - It happens only if the watcher is turned on (it is off by default) and Redis is off.
-2. **Does turning off enrichment break repeated alerts?** (UC-04) With `KEEP_ENRICHMENT_DISABLED=true`, `EnrichmentsBl` has no `elastic_client`, but `enrich_entity` still uses it. `process_event` calls that for every full duplicate, so the delivery should fail (`keep/api/bl/enrichments_bl.py:821`).
-3. **Should known alerts be linked to an imported incident?** (UC-03) `process_event` doesn't return full duplicates, so an alert Keep already has, unchanged, isn't linked to the incident (`keep/api/tasks/process_incident_task.py:107`).
+2. **Does turning off enrichment break repeated alerts?** (UC-04) With `KEEP_ENRICHMENT_DISABLED=true`, `EnrichmentsBl` has no `elastic_client`, but `enrich_entity` still uses it. `process_event` calls that for every full duplicate, unless `KEEP_AUDIT_EVENTS_ENABLED=false`. In the test, the whole delivery failed, including a new alert in it, which wasn't saved (`keep/api/bl/enrichments_bl.py:821`).
+3. **Should alerts always be linked to an imported incident?** (UC-03) `process_incident` links only the alerts that `process_event` returns (`keep/api/tasks/process_incident_task.py:107`). There are two gaps:
+   - **An alert Keep already has, unchanged,** isn't returned, so it isn't linked.
+   - **Without Pusher,** nothing is returned. In the test, two new alerts were saved but not linked. With a stand-in for Pusher, both were linked.
 4. **Should the two functions take their parameters in the same order?** This is a design choice, not a fault.
+5. **Should maintenance windows work with severity?** (UC-06) A filter that needs `severity` never matches, as the [table above](#maintenancewindowsbl) shows, so alerts keep coming through during the maintenance (`keep/api/bl/maintenance_windows_bl.py:123`). The only signs are an error in the log and the alerts themselves.
+6. **Should a maintenance window be able to block all alerts?** (UC-02, UC-06) Any error in the check that isn't a `CELEvalError` makes the whole delivery fail. The alerts go to the list of failed alerts instead. The tests showed two causes:
+   - **A window with a mistake in its CEL.** While it was active, every delivery failed. The API doesn't check the CEL when a window is saved (`keep/api/routes/maintenance.py:40`).
+   - **An alert with a whole number of 2^63 or more,** while any window was active. Two normal alerts in the same delivery were lost with it.
+7. **Should `KEEP_WATCHER_LAPSED_TIME` allow more than 60 seconds with Redis?** (UC-06, UC-08) The value minus 1 is used as the second of the minute (`keep/api/arq_worker.py:160`). From 61 up, that second doesn't exist, and ARQ's search for the next run didn't end within 8 seconds in the test. This would block the worker, and with it all alert processing.

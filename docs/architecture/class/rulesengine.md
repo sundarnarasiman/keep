@@ -183,7 +183,7 @@ I tested two kinds of alert that both ways of reading CEL can't handle:
 | A whole number of 2^63 or more | **The run can stop, or reuse an old result.** See [question 5](#open-questions) | Error, so no saved view is told to refresh |
 | A field with an empty name | This alert is skipped for the rule, and the error is logged | Error, so no saved view is told to refresh |
 
-The alerts are still saved, because both errors are caught by the caller and logged. The same number sent as text causes no problem.
+The alerts are still saved, because both errors are caught by the caller and logged. The exception is a large number while a maintenance window is active: then [the whole delivery fails](tasks.md#open-questions), as question 6 there shows. The same number sent as text causes no problem.
 
 ### IncidentBl
 
