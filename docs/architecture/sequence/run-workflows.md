@@ -223,11 +223,11 @@ A step or action with `continue: false` ends its own part once it has run. After
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [workflowmanager](../class/workflowmanager.md), [providers](../class/providers.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`, `Step`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows), [workflow run states](../04-object-model.md#workflow-run) | All diagrams | [`workflowmanager`](../class/workflowmanager.md) |
+| [UC-13](../00-business-use-cases.md#uc-13-automate-the-response-to-alerts-and-incidents) | [`Workflow`, `Step`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows), [workflow run states](../04-object-model.md#workflow-run) | All diagrams | [`workflowmanager`](../class/workflowmanager.md); [`providers`](../class/providers.md), in part |
 | [UC-14](../00-business-use-cases.md#uc-14-run-a-workflow-on-demand) | [`Workflow`, `WorkflowExecution`](../04-object-model.md#diagram-5-workflows) | [Running one workflow](#diagram-3-running-one-workflow), as one step | [`workflowmanager`](../class/workflowmanager.md) |
 
 "As one step" means this document shows where the use case fits in, not how it works as a whole. An on-demand run is queued by the API and then follows Diagrams 3 and 4. Related flows: [receive an alert](receive-alerts.md) and [correlate alerts](correlate-alerts.md).

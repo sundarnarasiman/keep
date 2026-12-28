@@ -256,11 +256,11 @@ sequenceDiagram
 
 ## Traceability
 
-**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [tasks](../class/tasks.md), [workflowmanager](../class/workflowmanager.md), [rulesengine](../class/rulesengine.md)
+**Previous:** [Object model](../04-object-model.md) · **Next:** Class diagrams: [tasks](../class/tasks.md), [workflowmanager](../class/workflowmanager.md), [rulesengine](../class/rulesengine.md), [providers](../class/providers.md)
 
 | Use case | Builds on | In this document | Continues in |
 |---|---|---|---|
-| [UC-02](../00-business-use-cases.md#uc-02-receive-alerts-from-monitoring-tools) | [`Alert`, `LastAlert`, `AlertDto`](../04-object-model.md#diagram-2-alerts), [forms of an alert](../04-object-model.md#how-an-alert-changes-form) | All diagrams | [`tasks`](../class/tasks.md) |
+| [UC-02](../00-business-use-cases.md#uc-02-receive-alerts-from-monitoring-tools) | [`Alert`, `LastAlert`, `AlertDto`](../04-object-model.md#diagram-2-alerts), [forms of an alert](../04-object-model.md#how-an-alert-changes-form) | All diagrams | [`tasks`](../class/tasks.md); [`providers`](../class/providers.md), in part |
 | [UC-04](../00-business-use-cases.md#uc-04-remove-duplicate-alerts) | [`AlertDeduplicationRule`](../04-object-model.md#diagram-3-rules-applied-to-alerts) | [`AlertDeduplicator`](#diagram-2-from-raw-message-to-saved-alert), as one step | [`tasks`](../class/tasks.md) |
 | [UC-05](../00-business-use-cases.md#uc-05-add-business-context-to-alerts) | [`MappingRule`, `ExtractionRule`](../04-object-model.md#diagram-3-rules-applied-to-alerts) | [`EnrichmentsBl`](#diagram-2-from-raw-message-to-saved-alert), as one step | [`tasks`](../class/tasks.md) |
 | [UC-06](../00-business-use-cases.md#uc-06-silence-alerts-during-planned-maintenance) | [`MaintenanceWindowRule`](../04-object-model.md#diagram-3-rules-applied-to-alerts), [alert states](../04-object-model.md#alert) | [`MaintenanceWindowsBl`](#diagram-2-from-raw-message-to-saved-alert), as one step | [`tasks`](../class/tasks.md) |
