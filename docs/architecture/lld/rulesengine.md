@@ -134,7 +134,7 @@ Settings for application incidents are in [Correlate alerts](../sequence/correla
 | Where | What is caught | Effect |
 |---|---|---|
 | Checking a rule against an alert | Any error | Logs it, and moves to the next alert |
-| Checking, when CEL raises `ValueError` without "Invalid name" | Caught, but not skipped | Continues with the result of the previous check |
+| Checking, when CEL raises `ValueError` without "Invalid name" | Caught, but not skipped | Continues with the result of the previous check. If there was none, the whole run stops. [A very large number in an alert causes this](../class/rulesengine.md#values-that-cel-cant-read) |
 | Working out the group, the name, or the incident | **Nothing** | Stops `run_rules`. `process_event` logs it, and the remaining rules are skipped |
 | Saving the incident | `StaleDataError` | Tries up to 3 times |
 | Creating the incident | Database errors | Tries up to 3 times |
