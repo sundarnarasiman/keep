@@ -15,7 +15,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | 4. Low-level design | `/reverse-engineer object-model` | Written, linked to database model and use cases, checked against the code on 2026-12-27 |
 | 4. Low-level design | `/reverse-engineer sequence` | Written: UC-01, UC-02, UC-03, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-15 and UC-16. The other four are covered by these. Checked again on 2026-12-27: UC-02, UC-09, UC-11 and UC-13. Checked again on 2026-12-28: UC-01, UC-03, UC-07, UC-08, UC-10, UC-12, UC-15 and UC-16 |
 | 4. Low-level design | `/reverse-engineer class` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies`. Checked again on 2026-12-28: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` |
-| 4. Low-level design | `/reverse-engineer lld` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard`, `topologies` and `searchengine`. Checked again on 2026-12-28: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies` |
+| 4. Low-level design | `/reverse-engineer lld` | Written: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard`, `topologies` and `searchengine`. Checked again on 2026-12-28: `workflowmanager`, `rulesengine`, `tasks`, `providers`, `incident`, `cel_to_sql`, `identitymanager`, `ai_suggestion_bl`, `dashboard` and `topologies`. On 2026-12-29: `searchengine` |
 
 ## Documents
 
@@ -44,7 +44,7 @@ The documents follow a top-down flow, linked by use case IDs such as `UC-01`:
 | [Sequence: monitor and find alerts](sequence/monitor-alerts.md) | How the alert list is searched, filtered and kept up to date, and how saved views and their sounds work (UC-07) | 2026-12-27 |
 | [Classes: cel_to_sql](class/cel_to_sql.md) | The classes that turn filters into database searches and count filter values, and which filters give wrong results (UC-07) | 2026-12-27 |
 | [Low-level design: cel_to_sql](lld/cel_to_sql.md) | How to change filters safely: comparisons, sorting, filter counts, where user text enters the SQL, and tests (UC-07) | 2026-12-27 |
-| [Low-level design: searchengine](lld/searchengine.md) | How to change the search for alerts safely: database or Elasticsearch, time limits, outages, settings and tests (UC-07, partly UC-13) | 2026-12-28 |
+| [Low-level design: searchengine](lld/searchengine.md) | How to change the search for alerts safely: database or Elasticsearch, time limits, changes that are not copied, outages, settings and tests (UC-07, partly UC-13) | 2026-12-29 |
 | [Sequence: control who can access Keep](sequence/control-access.md) | How people sign in, how every request is checked, what each role can do, and how users and API keys are managed (UC-16) | 2026-12-27 |
 | [Classes: identitymanager](class/identitymanager.md) | The classes behind the nine login methods, what each supports, and how Keycloak permissions work (UC-16) | 2026-12-27 |
 | [Low-level design: identitymanager](lld/identitymanager.md) | How to change access control safely: how each login method finds the role, settings, failures, adding a login method, and tests (UC-16) | 2026-12-27 |
